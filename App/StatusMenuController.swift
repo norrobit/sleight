@@ -1,0 +1,116 @@
+import AppKit
+
+/// The menu bar icon and its menu (decided 2026-12-14):
+///   [status line, only when something's wrong]
+///   Reverse Mouse Wheel ✓
+///   Settings…
+///   [Debug builds: Kill Tap, Stall Next Scroll]
+///   Quit Sleight
+///
+/// The menu is rebuilt each time it opens (`menuNeedsUpdate`), so it always shows the current state
+/// without having to observe anything.
+@MainActor
+final class StatusMenuController: NSObject, NSMenuDelegate {
+    private let model: AppModel
+    private let openSettings: () -> Void
+    private let openOnboarding: () -> Void
+    private let statusItem: NSStatusItem
+    private let menu = NSMenu()
+
+    init(model: AppModel, openSettings: @escaping () -> Void, openOnboarding: @escaping () -> Void) {
+        self.model = model
+        self.openSettings = openSettings
+        self.openOnboarding = openOnboarding
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        super.init()
+
+        // Placeholder icon until the Phase 4 design pass. One icon for every state.
+        // Template image: macOS tints it to match the menu bar (light, dark, tinted).
+        let image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: "Sleight")
+        image?.isTemplate = true
+        statusItem.button?.image = image
+
+        menu.delegate = self
+        menu.autoenablesItems = false
+        statusItem.menu = menu
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+
+        if let status = statusLine() {
+            menu.addItem(status)
+            menu.addItem(.separator())
+        }
+
+        let reverse = item("Reverse Mouse Wheel", #selector(toggleReverse))
+        reverse.state = model.reverseWheel ? .on : .off
+        menu.addItem(reverse)
+
+        menu.addItem(.separator())
+        menu.addItem(item("Settings…", #selector(showSettings), key: ","))
+
+        #if DEBUG
+        menu.addItem(.separator())
+        menu.addItem(item("Debug: Kill Tap", #selector(debugKillTap)))
+        menu.addItem(item("Debug: Stall Next Scroll (3 s)", #selector(debugStallNextScroll)))
+        #endif
+
+        menu.addItem(.separator())
+        menu.addItem(item("Quit Sleight", #selector(quit), key: "q"))
+    }
+
+    // MARK: - Items
+
+    /// The line at the top, shown only when Sleight isn't working.
+    private func statusLine() -> NSMenuItem? {
+        switch model.supervisor.health {
+        case .running:
+            return nil
+        case .needsPermission:
+            // Clicking it reopens the onboarding window.
+            return item(PermissionName.current.menuNeeded, #selector(showOnboarding))
+        case .tapUnavailable:
+            // Nothing to click: Sleight retries on its own every few seconds.
+            let line = NSMenuItem(title: "Scroll Handling Unavailable", action: nil, keyEquivalent: "")
+            line.isEnabled = false
+            return line
+        }
+    }
+
+    private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        return item
+    }
+
+    // MARK: - Actions
+
+    @objc private func toggleReverse() {
+        model.reverseWheel.toggle()
+    }
+
+    @objc private func showSettings() {
+        openSettings()
+    }
+
+    @objc private func showOnboarding() {
+        openOnboarding()
+    }
+
+    @objc private func quit() {
+        NSApplication.shared.terminate(nil)
+    }
+
+    #if DEBUG
+    @objc private func debugKillTap() {
+        model.supervisor.tap.debugKill()
+        Log.tap.notice("Debug: tap killed from the menu")
+    }
+
+    @objc private func debugStallNextScroll() {
+        model.supervisor.tap.debugStallNextScroll()
+        Log.tap.notice("Debug: next scroll will stall the tap for 3 s")
+    }
+    #endif
+}

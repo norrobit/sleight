@@ -1,0 +1,20 @@
+// Project-wide build settings that live outside the project file.
+//
+// Signing (see docs/decisions.md, Phase 1 · Signing):
+// By default Sleight is signed ad-hoc ("-"), so anyone can build it from source with no certificate.
+// Grimm's builds use the self-signed "Sleight Dev" certificate instead, set in Local.xcconfig,
+// which is gitignored. A fixed certificate matters because macOS ties the Accessibility
+// permission to the app's signature: with ad-hoc, every rebuild needs the permission re-granted.
+
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+
+// Debug builds as one binary, like Release. By default Xcode splits Debug apps into a stub plus
+// Sleight.debug.dylib (for faster SwiftUI previews). Under hardened runtime, macOS only loads a
+// library signed by the same Team ID, and a self-signed certificate has none, so the app died at
+// launch ("different Team IDs", docs/decisions.md). We don't use previews, so nothing is lost.
+ENABLE_DEBUG_DYLIB = NO
+
+// Optional: present only on machines that have the certificate. The "?" makes it optional.
+#include? "Local.xcconfig"

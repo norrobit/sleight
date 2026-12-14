@@ -2,7 +2,7 @@
 
 Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
 
-Status: **Phase 0 closed (14 Dec 2026).** All mechanisms chosen and verified; see docs/decisions.md. Next: Phase 1 (skeleton and reverse).
+Status: **Phase 1 closed (15 Dec 2026); Phase 2 next.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
 
 ---
 
@@ -83,7 +83,7 @@ Config/
 - A single `CGEventTap` on `scrollWheel`, session level, head insert, default (modifying) tap.
 - Re-enable the tap on `tapDisabledByTimeout` / `tapDisabledByUserInput`; keep the callback fast.
 - **Wheel vs trackpad:** continuous devices set the scroll event's "is continuous" field and carry scroll/momentum phases. A wheel's events don't. Reverse and smooth **only non-continuous** events.
-- **Reverse:** negate the vertical (and optionally horizontal) delta fields: line delta, point delta and fixed-point delta, kept consistent with each other.
+- **Reverse:** negate the vertical and horizontal delta fields together (one switch, decided 14 Dec 2026): line delta, point delta and fixed-point delta, written in that order so they stay consistent (docs/decisions.md).
 - **Synthetic events** the app posts are tagged (event source user data) so the tap ignores its own output.
 
 ### 5.2 Smoother
@@ -124,7 +124,7 @@ Config/
 {
   "schemaVersion": 1,
   "global": {
-    "scroll": { "reverseWheel": true, "reverseHorizontal": false,
+    "scroll": { "reverseWheel": true,
                 "smooth": { "enabled": true, "step": 60, "durationMs": 220, "gain": 1.0 } },
     "pointer": { "acceleration": "system" }
   },
@@ -162,6 +162,8 @@ Done when: mechanisms for acceleration and Game Mode are chosen, and the CS2 mat
 - Launch at login (`SMAppService.mainApp`).
 
 Done when: the mouse wheel is reversed, the trackpad is untouched, and the app survives sleep/wake and the tap being disabled.
+
+**Passed 15 Dec 2026** (macOS 27.2.1, Keychron M6 8K): every item in docs/testing.md → Phase 1, on Grimm's Mac. Not tested: Magic Mouse (none available; it sends continuous events like the trackpad, which passed). Also added during testing: windows come to the front, ⌘W closes them, the permission is named per macOS version.
 
 ### Phase 2 — Profiles, acceleration, Game Mode
 - ConfigStore, ProfileEngine, AppWatcher, StateGuard.

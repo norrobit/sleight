@@ -333,3 +333,112 @@ Each launcher thus has a state: working (last verified date + versions) / unveri
 Carried into later phases, untested so far: launcher with Steam not running, crash/kill stop detection, `console_mode_changed` state = 1 during Game Mode, `runningApplications` KVO for Wine processes.
 
 Next: Phase 1, in a fresh session.
+
+---
+
+## 2026-12-14 · Phase 1 · Decisions before building (Grimm)
+
+**Signing.** No paid Apple Developer account for now; Sleight is mainly built for Grimm. Releases and dev builds are signed with **one self-signed code-signing certificate** ("Sleight Dev", made in Keychain Access, long validity), always the same one.
+- Why not ad-hoc: macOS ties the Accessibility permission to the signature. Ad-hoc signatures change on every build, so the permission silently stops working after each rebuild (dev) or each update (users). A fixed certificate keeps it.
+- For users nothing else changes: Gatekeeper still blocks the first launch (Open Anyway in Privacy & Security). The GitHub README explains the step and the reason.
+- The private key must be backed up. If it's lost, everyone re-grants Accessibility once.
+- **The certificate carries no personal details**: only the name "Sleight Dev", no email, organisation or location. Its contents are embedded in every signed app and readable by anyone (`codesign -d --extract-certificates`); Keychain Access autofills the email (found by Grimm) and keeps a country field even when cleared, so the certificate was made with `openssl` instead, subject `CN=Sleight Dev` only (Grimm's call, 2026-12-14; commands in docs/signing.md).
+- The identity lives in a gitignored `xcconfig/Local.xcconfig`. Without it, builds fall back to ad-hoc, so anyone can build from source.
+- Developer ID + notarization later, if people ask for it.
+
+**Reverse semantics:** a "Reverse mouse wheel" switch that flips relative to the system setting (not an absolute direction). ~~Horizontal is a separate setting, off by default.~~ Changed: one switch for both axes, see "Phase 1 · Changes after first review".
+
+**Config:** a minimal JSON ConfigStore now (`global.scroll` only, PLAN §5.7 shape); Phase 2 extends it.
+
+**Accessibility onboarding:** a small window on launch whenever permission is missing: why, an "Open System Settings" button, live status; ~~it closes once access is granted~~ (changed: it never closes by itself, see "Phase 1 · Changes after first review").
+
+**Menu bar icon:** SF Symbol `computermouse` as a placeholder until Phase 4. One icon for every state; state is shown as text in the menu.
+
+**Menu:** status line (only when something's wrong), "Reverse Mouse Wheel" (checkmark), "Settings…", "Quit Sleight". Debug builds also get "Disable tap" and "Stall callback" to test recovery.
+
+**Settings window:** one General pane: ~~reverse vertical, reverse horizontal~~ reverse mouse wheel (changed, see below), launch at login (off by default), Accessibility status. No placeholder tabs. It's an AppKit window hosting the SwiftUI view: the menu is AppKit (`NSStatusItem`), and SwiftUI's own Settings window can only be opened from inside SwiftUI views (`SettingsLink` / `openSettings`), and tends to open behind other apps in an app without a Dock icon.
+
+**Architecture (reviewed by Grimm):** hand-written Xcode project with synced folders (no generator); Swift 6 language mode; the event tap runs on its own thread with its own run loop; settings reach it through a locked snapshot; tap health is re-checked on wake, session switch and every 5 s; no StateGuard in Phase 1, because reversing changes nothing system-wide.
+
+---
+
+## 2026-12-14 · Phase 1 · Writing scroll delta fields (hard rule 8)
+
+`spikes/scroll-fields/`: built wheel-like scroll events with `CGEvent(scrollWheelEvent2Source:)`, wrote fields one at a time, read all three back.
+
+**Findings (verified, on synthetic events):**
+- Writing the **line** delta (`scrollWheelEventDeltaAxis1`) makes CoreGraphics **recompute point and fixed** from it, with its own conversion: line 3 → −3 gave point **−24** (not −30) and fixed −3.00.
+- Writing **point** or **fixed** alone changes only that field.
+- Writing one axis never touches the other.
+- So the order matters. Line → point → fixed gives an exact negation of all three (−3 / −30 / −3.00; a fast-spin-like event 9 / 94 / 9.40 → −9 / −94 / −9.40). Line last would leave a recomputed point value.
+
+**Decision:** the Reverser writes each axis as line, then point, then fixed, and a unit test pins this on real `CGEvent`s. Still to confirm live: the same holds for hardware wheel events (manual test in docs/testing.md).
+- Side finding for Phase 3: an event created with `units: .pixel` comes out with `isContinuous = 1`. The Smoother's synthetic events will therefore already look continuous, so the tap skips them twice over (tag + classifier).
+- The fixed-point field is **16.16 fixed point**: 0.1 is stored as 0.0999908… (6553/65536). Phase 0's "fixed = 0.10" was that value rounded for printing. Negating a stored value is exact, so the Reverser loses nothing. Tests compare an event with its own values read before the change, not with decimal literals.
+
+---
+
+## 2026-12-14 · Phase 1 · Changes after first review (Grimm)
+
+**One reverse switch for both axes.** "Reverse mouse wheel" flips vertical and horizontal together. Config key `global.scroll.reverseHorizontal` is gone; `reverseWheel` covers both.
+- Why: macOS's own natural-scrolling switch is a single setting for both axes, so the consistent opposite is a single switch too. Grimm's Keychron has no horizontal wheel. A split only helps someone who wants a thumb wheel to behave differently from the main wheel, and no one has asked for that.
+- It also makes it irrelevant whether macOS turns Shift + wheel into horizontal scrolling before or after the tap sees it.
+- An axis with no movement isn't written at all, so a vertical-only mouse never has its horizontal fields touched.
+- Old config files with `reverseHorizontal` still load; the key is ignored and dropped on the next save (unit test `droppedKeyIsIgnored`).
+
+**Onboarding never closes by itself.** Once access is granted, the status reads "Access granted." and "Open System Settings" is replaced by **Done** (default button), which closes the window. If access is revoked while it's open, the button switches back.
+
+---
+
+## 2026-12-15 · Phase 1 · Signed Debug builds crashed at launch: debug dylib vs library validation
+
+First build signed with `Sleight Dev` (hardened runtime now on; ad-hoc builds leave it off) died at launch: dyld "Library not loaded: @rpath/Sleight.debug.dylib … mapping process and mapped file (non-platform) have different Team IDs".
+- Cause: Xcode builds Debug apps as a stub plus `Sleight.debug.dylib` (for SwiftUI previews). Hardened runtime's library validation only loads libraries from the same Team ID. A self-signed certificate has no Team ID, so the dylib is refused.
+- **Fix:** `ENABLE_DEBUG_DYLIB = NO` in `xcconfig/Base.xcconfig`. Debug builds are one binary, like Release. We don't use previews.
+- Rejected: the `com.apple.security.cs.disable-library-validation` entitlement. It weakens the hardened runtime for no benefit.
+- Release builds never use the debug dylib, so releases weren't affected. Any future embedded framework or helper would hit the same rule; sign it with the same certificate and test a signed launch.
+- Verified: the signed app's embedded certificate holds only `CN=Sleight Dev` (subject and issuer); its designated requirement is the bundle ID plus that certificate's leaf hash, so the Accessibility permission survives rebuilds.
+
+---
+
+## 2026-12-15 · Phase 1 · First grant didn't take: two permission pitfalls
+
+Grimm turned Sleight on in Accessibility; the app stayed on "Waiting for access". `tccd`'s log showed two causes:
+1. **Rebuilt while running.** `xcodebuild test` also built (and re-signed) Sleight.app while the signed build was running. `tccd`: "cdhash mismatch … Failed to copy signing info". A process whose file changed under it gets nothing. **Fix:** the scheme no longer builds the app for testing (`buildForTesting = NO`; the test bundle compiles Core/Config itself). Rule: quit Sleight before rebuilding.
+2. **Stale entry from an ad-hoc build.** "Failed to match existing code requirement": the stored entry was pinned to an old ad-hoc binary's cdhash, most likely registered when an earlier unsigned build's onboarding window was clicked. System Settings' switch enables the entry but never updates which build it belongs to. **Fix:** `tccutil reset Accessibility com.eyeofgrimm.sleight` (Grimm's OK), then grant again from the signed build, so the entry records "bundle ID + Sleight Dev certificate".
+
+Both are in docs/testing.md under "Permission pitfalls".
+
+---
+
+## 2026-12-15 · Phase 1 · Manual test findings: tap recovery
+
+- **A self-disable is answered at once.** `CGEvent.tapEnable(tap, false)` from Sleight itself makes macOS send `tapDisabledByUserInput` to the callback in the same millisecond, and the callback re-enables. So "Debug: Disable Tap" never showed anything. **Replaced** (Grimm's call) with "Debug: Kill Tap", which invalidates the tap's mach port with no notice: the case only the supervisor's 5 s check can catch (`ensureRunning` → `.created`).
+- **Timeout path verified:** the 3 s stall made macOS send `tapDisabledByTimeout` ~3.4 s after the scroll; the callback re-enabled it.
+- **Sleep:** after a real clamshell sleep the tap was still enabled and its port valid; the wake check found nothing to repair.
+- **Permission:** revoked → tap removed within the 5 s check; re-granted → tap rebuilt within 1 s. With the certificate, a rebuild keeps the permission.
+
+---
+
+## 2026-12-15 · Phase 1 · Sleight's windows: coming to the front, and ⌘W
+
+Found by Grimm while testing:
+- **Windows opened behind the front app.** Since macOS 14, `NSApp.activate()` is only a request, and macOS often ignores it for an app with no Dock icon, especially while a status menu is closing. **Fix:** `App/WindowPresenter.swift` waits for the menu to close, still asks to activate, and raises the window with `orderFrontRegardless()` either way. Verified: the window lands on top on first open and on reopen.
+- **Activation stays inconsistent:** the window is on top, but Sleight only sometimes becomes the active app (Grimm, real clicks). One click on the window selects it. The only reliable fix is a Dock icon while a window is open. **Decision (Grimm, 2026-12-15): keep it as is**: no Dock icon; one click selects the window when macOS didn't. Sleight stays invisible apart from its menu bar icon.
+- **⌘W did nothing, even in a selected window.** ⌘W comes from the main menu's Close item, and an app with no Dock icon has no main menu unless it makes one. **Fix:** a hidden main menu with only Window → Close (⌘W). No ⌘Q in it, so closing a window can't quit Sleight. AppKit adds "Close All" (⌥⌘W) on its own.
+
+---
+
+## 2026-12-15 · Phase 1 · No System Settings paths in Sleight's text
+
+macOS 27 **renamed** the Accessibility permission to **"Device Control and Data Access"** (Grimm noticed; the pane's English string for the key `ACCESSIBILITY` is now that name). Sleight's onboarding said "System Settings → Privacy & Security → Accessibility", which was already wrong on 27 and will drift again.
+
+**Decision (Grimm): no paths in the app's text.** Onboarding says "Turn on Sleight in System Settings." and the Launch-at-login note says "Allow Sleight in System Settings." The onboarding button deep-links to the right pane on every version, so the path added nothing. Docs may still give paths, marked with the macOS version.
+
+**Follow-up (Grimm, 2026-12-15): name the permission per macOS version.** `Core/PermissionName.swift` gives "Accessibility" on macOS 14–26 and "Device Control and Data Access" on 27+, used in the onboarding headline and body, the Settings row label and the menu line. "Accessibility" needs "access" after it in a sentence; the new name already ends in "Access", so each wording is spelled out whole ("Sleight needs Device Control and Data Access", not "…Access access"). Unit-tested.
+
+---
+
+## 2026-12-15 · Phase 1 closed
+
+Every item in docs/testing.md → Phase 1 passed on Grimm's Mac (macOS 27.2.1, Keychron M6 8K): wheel reversed in several apps at the same feel, trackpad untouched, sleep/wake, kill/stall/revoke recovery, rebuild keeps the permission, quit restores at once, launch at login. The Magic Mouse check was dropped (Grimm has none); its events take the continuous path the trackpad already proved. Phase 2 starts next.

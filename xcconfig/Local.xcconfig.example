@@ -1,0 +1,4 @@
+// Copy to Local.xcconfig (gitignored) on a machine that has the signing certificate.
+// The name must match the certificate's name in Keychain Access exactly.
+
+CODE_SIGN_IDENTITY = Sleight Dev

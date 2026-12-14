@@ -1,0 +1,59 @@
+import AppKit
+
+/// Wires the pieces together at launch and tears the tap down at quit.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var model: AppModel?
+    private var statusMenu: StatusMenuController?
+    private var settingsWindow: SettingsWindowController?
+    private var onboardingWindow: OnboardingWindowController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        installMainMenu()
+        let model = AppModel()
+        let settingsWindow = SettingsWindowController(model: model)
+        let onboardingWindow = OnboardingWindowController(model: model)
+        statusMenu = StatusMenuController(
+            model: model,
+            openSettings: { settingsWindow.show() },
+            openOnboarding: { onboardingWindow.show() }
+        )
+        self.model = model
+        self.settingsWindow = settingsWindow
+        self.onboardingWindow = onboardingWindow
+
+        model.start()
+
+        // Decided 2026-12-14: whenever the permission is missing at launch, show the onboarding window.
+        if model.supervisor.health == .needsPermission {
+            onboardingWindow.show()
+        }
+    }
+
+    /// A main menu that is never shown, only there for its keyboard shortcut.
+    ///
+    /// An app without a Dock icon has no menu bar, but while it's active its main menu still
+    /// handles key equivalents. Without one, ⌘W did nothing in Sleight's windows (found by Grimm
+    /// 2026-12-15). Only Close: no ⌘Q here, so closing a window can never quit Sleight by accident.
+    private func installMainMenu() {
+        let mainMenu = NSMenu()
+
+        // AppKit treats the first item as the app menu; it must exist, even empty.
+        let appMenuItem = NSMenuItem()
+        appMenuItem.submenu = NSMenu()
+        mainMenu.addItem(appMenuItem)
+
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        // nil target: goes to the key window (responder chain), which closes itself.
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model?.stop()
+    }
+}
