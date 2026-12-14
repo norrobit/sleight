@@ -1,0 +1,36 @@
+# macOS
+.DS_Store
+
+# Xcode user state and build output
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+DerivedData/
+build/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Release artifacts
+*.dmg
+*.zip
+
+# Editors
+.vscode/
+.idea/
+
+# Local env and scratch
+.env
+*.log
+
+# Compiled spike binaries (source is committed; rebuild with swiftc / build.sh)
+spikes/delta-logger/delta-logger
+spikes/accel-toggle/accel-toggle
+spikes/app-watcher/app-watcher

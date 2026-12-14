@@ -1,0 +1,335 @@
+# Decisions — Sleight
+
+Decisions and verified findings made during the build. PLAN.md holds the plan; this file holds what we learned and chose. Newest at the bottom.
+
+---
+
+## 2026-12-14 · Phase 0 · `gamepolicyctl` (PLAN §5.4, Phase 0 step 4)
+
+Tested on macOS 27.2.1 (build 26B131), Xcode 27.2, `gamepolicyctl` 1.0.0.
+
+**Findings (verified):**
+- Location: `xcrun --find gamepolicyctl` → `/Applications/Xcode.app/Contents/Developer/usr/bin/gamepolicyctl`. Not on `PATH`.
+- Subcommands: `game-mode status` and `game-mode set <auto|on|off>`. There is no `get`.
+- **No admin needed.** `set on` and `set auto` both worked as the normal user, with no prompt.
+- Changes apply instantly: after `set on`, `status` reported Game Mode on right away, with no game running.
+- `status` prints two human-readable lines with ANSI colour codes, no machine-readable option:
+  - `Game mode is on|off.` (current state)
+  - `Game mode enablement policy is currently automatic. …` / `… currently disabled. Game mode is forced always on.` (the policy; note Apple says "disabled" for the forced-on policy)
+- Exit code of `set`: not captured cleanly in this run (shell quirk); re-check when writing GameModeController.
+- Test left the system as found: policy back to `automatic`, Game Mode off.
+
+**Decisions:**
+- No privileged helper needed. GameModeController runs `gamepolicyctl` directly as the user. (Closes the PLAN §8 open question.)
+- Read the journaled "original" value from the **policy** line, not the state line, and match on key words (`automatic` / `forced always on` / `forced always off`) after stripping ANSI codes. If the text can't be parsed, treat the feature as unavailable (hard rule 7) rather than guess.
+
+**Still open (Phase 0 step 4):** whether forced-on survives the game going windowed. That needs CS2 running.
+
+---
+
+## 2026-12-14 · Phase 0 · Pointer-acceleration preference keys (first look)
+
+Read-only `defaults` check on this Mac, before any testing:
+- `com.apple.mouse.linear = 1` (global domain). On macOS 14+ this is the key System Settings' "Pointer acceleration" switch is understood to write; `1` would mean acceleration is **off** right now. **Unverified**: the delta logger confirms or refutes it.
+- `com.apple.mouse.scaling = 1` (tracking speed).
+
+No mechanism chosen yet; that waits for the delta-logger runs.
+
+---
+
+## 2026-12-14 · Phase 0 · Delta logger runs 1–2 (PLAN §3.1, §5.3)
+
+Mouse: Keychron M6 8K over Bluetooth LE. Mos quit for all runs. Logger: `spikes/delta-logger/` (ratio = processed pointer delta / raw HID counts, per 100 ms window).
+
+| Raw speed (counts/s) | Run 1: switch off (`linear=1`) | Run 2: switch on (`linear=0`) |
+|---|---|---|
+| < 200 | 0.98 | 0.34 |
+| 200–500 | 1.00 | 0.48 |
+| 500–1000 | 1.00 | 0.69 |
+| 1000–2000 | 1.00 | 0.90 |
+| 2000–4000 | 1.00 | 1.14 |
+| 4000+ | 1.00 | 1.59 |
+
+**Findings (verified):**
+- System Settings → Mouse → "Pointer acceleration" writes `com.apple.mouse.linear` in the global domain (`1` = off, `0` = on). Not in the `-currentHost` domain.
+- Toggling it in System Settings applies **live**, with no re-login.
+- With it off, processed delta equals raw device counts 1:1 at every speed (at tracking speed `com.apple.mouse.scaling = 1`): no hidden acceleration remains.
+
+**Run 3: writing the key ourselves** (`defaults write -g com.apple.mouse.linear -int 1`, System Settings not touched), acceleration had been on:
+
+| Raw speed (counts/s) | Run 3 ratio |
+|---|---|
+| < 200 | 0.38 |
+| 200–500 | 0.50 |
+| 500–1000 | 0.68 |
+| 1000–2000 | 0.89 |
+| 2000–4000 | 1.12 |
+| 4000+ | 1.48 |
+
+- **Writing the key alone does not apply live.** Acceleration stayed fully on. System Settings must also push the value to the HID system some other way.
+- Side effect: the key and the live behaviour now disagree (key says off, pointer is accelerated). That's exactly the mismatch Sleight must never cause.
+- After the write, System Settings' switch still showed **on**, matching the live pointer, not the key. So the switch reflects the live HID state (or a cached copy of it), not `com.apple.mouse.linear`. Caveat: the pane was already open; a freshly opened pane was not checked.
+- Implication: on next login the stale key (off) would likely win, so the state would silently change. Sleight must always change the live HID value and the key together.
+
+**Decision:** PLAN §5.3 needs a live mechanism on top of the key. Next spike: set the acceleration on the HID side (the IOKit HID path LinearMouse uses) and check it (a) applies live, (b) matches what the System Settings switch does, (c) whether we still write the key so the switch's UI stays in sync.
+
+---
+
+## 2026-12-14 · Phase 0 · What the "Pointer acceleration" switch changes on the HID side
+
+Method: dumped every property of the Keychron's `AppleUserHIDEventService` (`ioreg -r -c AppleUserHIDEventService -l`) with the switch off, toggled it on in System Settings, dumped again, diffed. Script: scratch `snap.sh` (diff ignores event counters).
+
+**Findings (verified):** apart from event counters, exactly two things change:
+- `com.apple.mouse.linear`: `1` → `0` (preference key)
+- `HIDUseLinearScalingMouseAcceleration` inside the service's `HIDEventServiceProperties`: `1` → `0` (live HID value)
+
+Nothing else moves: `HIDMouseAcceleration` stays `65536` (that's tracking speed, not the on/off switch), `HIDPointerAcceleration` stays `45056`.
+
+Note: `hidutil property --get HIDUseLinearScalingMouseAcceleration` returns `(null)` per service. The value lives in the event-service properties dictionary, not as a top-level service property. Writing it may need the event-system-client API, not a plain property set. The next spike checks which write path takes effect.
+
+---
+
+## 2026-12-14 · Phase 0 · How the switch is applied live, and which write paths work
+
+**Run 4** (`hidutil property --set` on the Keychron service + key written): no effect, acceleration stayed on (0.25 → 1.49). `hidutil` reported success, but the value in `HIDEventServiceProperties` didn't change.
+
+**Public API** (`spikes/accel-toggle/`): `IOHIDEventSystemClientCreateSimpleClient`, then `IOHIDEventSystemClientSetProperty` or `IOHIDServiceClientSetProperty` → both return `false`. The simple client is read-only.
+
+**Who applies the switch** (`log stream` while toggling in System Settings): process `MouseExtension` (`/System/Library/ExtensionKit/Extensions/MouseExtension.appex`, the System Settings mouse pane) opens an HID event-system connection and sets `HIDUseLinearScalingMouseAcceleration` on the **event system**. WindowServer fans it out to every pointer service and logs `IOHIDPointerScrollFilter … Acceleration key:HIDUseLinearScalingMouseAcceleration value:1 apply:yes`. MouseExtension has **no HID entitlement** (only `com.apple.bluetooth.system` plus sandbox exceptions that allow iokit set-properties).
+
+**Client types** (no-op probe: value already 1, so writing 1 changed nothing; confirmed in WindowServer's log). Created with `IOHIDEventSystemClientCreateWithType` (SPI, declared via `@_silgen_name`):
+
+| Type | `SetProperty` on event system | Applied (`apply:yes`)? |
+|---|---|---|
+| 0 admin | false | no (needs entitlement) |
+| 1 monitor | true | yes |
+| 2 passive | true | yes |
+| 3 rate-controlled | true | yes, logged as `type:Rate Controlled entitlements:0x0` |
+| 4 simple (public API) | false | no |
+
+So an unentitled, unsandboxed process can make the same call as System Settings, using an SPI constructor.
+
+**Not yet verified:** that a real change (0 → 1 and 1 → 0) through this path changes the pointer live and that System Settings' switch follows it. That's run 5.
+
+---
+
+## 2026-12-14 · Phase 0 · Run 5: real on/off through the event-system path
+
+Each step wrote the key and called `accel-toggle --system <v> --type 3` (rate-controlled client, `IOHIDEventSystemClientSetProperty`). No System Settings involved.
+
+| Raw speed (counts/s) | 5a: set on (`0`) | 5b: set off (`1`) |
+|---|---|---|
+| < 200 | 0.49 | 0.96 |
+| 200–500 | 0.60 | 1.00 |
+| 500–1000 | 0.70 | 1.01 |
+| 1000–2000 | 0.92 | 1.00 |
+| 2000–4000 | 1.09 | 1.00 |
+| 4000+ | 1.47 | (few fast samples) |
+
+**Findings (verified):**
+- The path changes acceleration **live**, both directions. `HIDEventServiceProperties` follows (0 → 1).
+- ~~After 5b, System Settings' switch showed **off**: the UI follows our change.~~ **Wrong, see the next entry.** It showed off because it was already off.
+- Mac left as found: acceleration off, key `1`, live value `1`.
+
+**Proposed mechanism for PointerController (PLAN §5.3), pending Grimm's call:** write `com.apple.mouse.linear` and set `HIDUseLinearScalingMouseAcceleration` through a rate-controlled event-system client, always together. Read the original from the key (the live value can't be read back through this API). Risk: `IOHIDEventSystemClientCreateWithType` is SPI; isolate it and fail soft if it's missing or `SetProperty` returns false (hard rule 7).
+
+**ExactMouse comparison (Phase 0 step 2):** probably unnecessary. With the switch off, movement is already 1:1 raw at every speed, so there's no remaining acceleration for ExactMouse to remove. What it can still add is "force" (re-applying if something flips acceleration back on), which Sleight's enforce mode covers.
+
+---
+
+## 2026-12-14 · Phase 0 · Correction: the System Settings switch does NOT follow our change
+
+Grimm asked to re-check 5a. Set acceleration on through `accel-toggle --system 0 --type 3` + key `0`. Pointer clearly accelerated. Every readable layer says on: key `0`, event-system property `0` (readable through a monitor/passive/rate-controlled client), Keychron service `0`. **The switch (Mouse → Advanced… → Pointer acceleration) showed off**, also after quitting and reopening System Settings (MouseExtension relaunched at 21:57:08, after our write at 21:56:23). Checked by screenshot.
+
+Observed so far:
+| Situation | Key | Live | Switch shows |
+|---|---|---|---|
+| After Grimm turned it on in Settings (run 2) | 0 | on | on |
+| Run 3, we wrote key only | 1 | on | on |
+| We set on via HID path + key | 0 | on | **off** |
+
+So the switch reads neither the key nor any HID value we can see. Best fit: it shows the last value **MouseExtension itself** set, stored somewhere we haven't found (no other copy in any user/system plist; MouseExtension reads `com.apple.Mouse-Settings.extension` (empty) and the global domain, keys redacted in the log).
+
+Implication for PLAN §5.3: our mechanism works live and keeps key + HID consistent, but **while Sleight holds a change, the System Settings switch shows the pre-change value**. When StateGuard restores the original, the switch is correct again.
+
+Restored afterwards: key `1`, live `1`, acceleration off, matching the switch.
+
+---
+
+## 2026-12-14 · Phase 0 · Found it: the switch reads IOHIDSystem's legacy parameter store
+
+**Method:** `nm -u` on MouseExtension. It imports `IOHIDSetParameter` / `IOHIDGetParameter` / `IOHIDSet|GetAccelerationWithKey` (the classic NXEventHandle API) plus `IOHIDServiceClientCopyProperty` and CFPreferences. It does **not** import `IOHIDEventSystemClientSetProperty`. (`MachineSettings.framework`, which it links, only holds the classic `com.apple.mouse.*` key list.)
+
+**Findings (verified):**
+- IOHIDSystem keeps its own copy in `ioreg -c IOHIDSystem` → `HIDParameters` → `HIDUseLinearScalingMouseAcceleration`.
+- Setting the value through the event-system client changes the services (live) but **not** `HIDParameters`. Briefly set 0: params stayed 1, service went 0. Restored right after. That's why the switch went stale.
+- `IOHIDGetParameter(NXOpenEventStatus(), "HIDUseLinearScalingMouseAcceleration")` reads it (returned 1, matching the pane). **Public, deprecated API, no SPI.**
+- `IOHIDSetParameter` (no-op write, 1 onto 1) succeeded. WindowServer logged it as a `type:Passive` connection with `apply:yes`, **the same connection type MouseExtension shows**. So this is very likely the exact path the switch uses.
+
+**Not yet verified:** a real change through `IOHIDSetParameter` (feel + pane both follow, with the pane reopened).
+
+---
+
+## 2026-12-14 · Phase 0 · Verified: `IOHIDSetParameter` is the switch's own path
+
+Real change through `accel-toggle --legacy <v>` (`NXOpenEventStatus` + `IOHIDSetParameter`) plus writing `com.apple.mouse.linear`:
+
+| Step | Key | Legacy `HIDParameters` | Event system | Keychron service | Feel | Pane (reopened) |
+|---|---|---|---|---|---|---|
+| Set on (`0`) | 0 | 0 | 0 | 0 | accelerated (Grimm) | **on** (Grimm) |
+| Set off (`1`) | 1 | 1 | 1 | 1 | not accelerated (Grimm) | **off** (Grimm; pane was closed during the change) |
+
+For the first time every layer moves together, and the System Settings switch agrees.
+
+**Decision, adopted by Grimm 2026-12-14 (supersedes the event-system/SPI proposal above):** PointerController uses the **public (deprecated)** legacy API:
+- **Read original:** `IOHIDGetParameter(NXOpenEventStatus(), "HIDUseLinearScalingMouseAcceleration")`. 1 = acceleration off, 0 = on. Journal this in StateGuard before any change.
+- **Apply:** `IOHIDSetParameter` with the same key (Int32), **and** write `com.apple.mouse.linear` to match, so the value survives a re-login the same way the switch's does.
+- No private API needed. `IOHIDEventSystemClientCreateWithType` is dropped.
+- Fail soft (hard rule 7): if `NXOpenEventStatus` returns 0 or the get/set returns an error, the acceleration feature shows as unavailable.
+- Risk: the API is deprecated (since macOS 10.12ish) but still what Apple's own pane uses on macOS 27. Keep it isolated in PointerController.
+
+Mac left as found: acceleration off, all layers `1`.
+
+---
+
+## 2026-12-14 · Phase 0 · Scroll fields: wheel vs trackpad (PLAN §5.1)
+
+`delta-logger --scroll`, ~75 s: Keychron wheel (slow notches, fast spins), then trackpad (slow two-finger, flicks with momentum). Mos quit. Natural scrolling on (system default, untouched).
+
+| Source | Events | `isContinuous` | Scroll phase | Momentum phase |
+|---|---|---|---|---|
+| Keychron wheel | 219 | **0** (all) | 0 | 0 |
+| Trackpad | ~1,700 | **1** (all) | 128 may-begin, 1 began, 2 changed, 4 ended | 1 begin, 2 continue, 3 end |
+
+**Findings (verified):**
+- The classifier rule holds cleanly: **`isContinuous == 0` means a wheel**. Not one wheel event had phases, and not one trackpad event (incl. momentum) was non-continuous. Reverser/Smoother act only on `isContinuous == 0`.
+- One notch, slow: `line = ±1`, `point = ±1`, `fixed = ±0.10`. Reverse by negating all three (they stay consistent).
+- **macOS already applies its own scroll acceleration to wheel events before our tap sees them:** fast spins arrive as `line` up to ±9 / `point` up to ±94 per event (`com.apple.scrollwheel.scaling = 0.5`). Reversing is unaffected. **Open for Phase 3:** the Smoother receives pre-accelerated deltas, so it has to decide whether to use them as-is or to count notches (sign only) and apply its own curve.
+- Keychron M6 8K sends vertical only here (axis 2 always 0).
+- Trackpad continuous events carry `point` deltas, with `fixed`/`line` 0 during finger phases. Not relevant, since we never touch them (hard rule 3).
+
+---
+
+## 2026-12-14 · Phase 0 · How macOS reports CS2 under CrossOver (PLAN §5.5, Phase 0 step 3)
+
+`spikes/app-watcher/` logged NSWorkspace launch/terminate/activate notifications plus a 2 s poll of `ps` for `*.exe`. Grimm launched CS2 from Steam (CrossOver bottle "Steam CS"), switched in and out several times, quit from the menu.
+
+**Findings (verified):**
+- **No `didLaunchApplicationNotification`** for `cs2.exe` (zero LAUNCH events all session). Only the process poll saw it start (22:28:36).
+- **`didActivateApplicationNotification` works:** first activation 4 s after start, then every switch in and out was reported.
+- **`didTerminateApplicationNotification` works** on a normal quit (QUIT at 22:29:53, process gone a second later). Crash/kill not tested. The PID exit watch in PLAN §5.5 covers that case anyway.
+- What NSWorkspace / `lsappinfo` report: `localizedName = "cs2.exe"`, **no bundle ID**, `executableURL = $TMPDIR/winetemp-<ids>/cs2.exe` (the hard link to Wine's loader; the folder name changes per session), activation policy regular, type Foreground.
+- `ps` shows the process by its **Windows path**, which Wine sets: `C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe`.
+- Steam's helpers (`steamwebhelper.exe`, `gameoverlayui64.exe`, `steamerrorreporter64.exe`) live in the same winetemp folder and come and go constantly. Matching by name only must ignore them.
+- The CrossOver bottle's own app (`Steam (Steam CS)`, a `com.codeweavers.CrossOverHelper.*` bundle) takes focus briefly when switching out of the game.
+
+**Matching rule (proposal for Phase 2):**
+- Match on the **executable's file name**, case-insensitive (`cs2.exe`), from `NSRunningApplication.executableURL.lastPathComponent`. Not the winetemp path (changes every session), not a bundle ID (there isn't one).
+- **Start detection:** don't rely on the launch notification. Watch `NSWorkspace.runningApplications` (KVO; unverified whether it includes Wine processes, so check in Phase 2) with the 2 s process poll as fallback. First activation also counts as a start signal.
+- **Stop detection:** terminate notification plus a PID exit watch (`DispatchSource.makeProcessSource`), which also catches crashes.
+- Optional later: also match the Windows path (from the process name) to disambiguate generic names like `game.exe`. Not needed for CS2.
+
+---
+
+## 2026-12-14 · Phase 0 · Frametime measurements dropped
+
+Grimm's call: Sleight exists to provide the settings (reverse, smooth, acceleration per app, Game Mode per game). If they make gameplay better, good, but that's not something Phase 0 needs to prove. PLAN Phase 0 step 5 is struck. The polling-rate tip (Wine bug 46976) stays as README/FAQ material.
+
+---
+
+## 2026-12-14 · Phase 0 · Game Mode with CS2: auto vs forced, and a native comparison
+
+Logged Game Mode state/policy every second (scratch `gmwatch.sh`) plus `gamepolicyd`'s log.
+
+**1. CS2, automatic policy, fullscreen:** Game Mode stayed **off** the whole time. No icon, no notification. Confirms PLAN §3.2: macOS never grants it to a CrossOver game.
+
+**2. CS2, forced on (`gamepolicyctl game-mode set on`):**
+- `gamepolicyd`: "Updating … strategy to ConsoleModeEnablementStrategy(rawValue: 2)", "Game mode enabled.", "Set DPS to 2", "Game mode status is now on."
+- State stayed **on without a single change** from forcing until restore, through fullscreen, windowed and ⌘⇥ to other apps. **Forced mode survives windowed and background** (closes the open item from Phase 0 step 4).
+- **No notification and no menu bar icon** in any mode (Grimm).
+
+**3. Native comparison: Apple's Chess, automatic policy, fullscreen:**
+- "Full screen gaming session is now active", "Game mode enabled.", "Set DPS to 2", "status is now on", plus `gameDidBecomeForeground bundleID=com.apple.Chess` and the GameOverlayViewService. Grimm saw the "Game Mode on" notification and the Games (rocket) menu bar icon.
+- The same `kern.console_mode failed with error: 2` appeared here too. `sysctl kern.console_mode` doesn't exist on this Mac (macOS 27.2.1). **Not a forcing problem:** it fails for real games as well.
+
+**Conclusion:** forcing applies the same system-level actions as a real game session ("Game mode enabled" + "DPS 2"). What forcing lacks is the *attribution* to a foreground game, which is what drives Apple's notification and rocket icon. Sleight can't produce those. So **Sleight's own menu must show when it has Game Mode forced** (UI to be decided with Grimm in Phase 2). Mac left on `automatic`, Game Mode off.
+
+---
+
+## 2026-12-14 · Phase 0 · Is forced Game Mode worth it without game attribution? (Grimm's question)
+
+**How macOS recognises games** (strings in `/usr/libexec/gamepolicyd` and `GamePolicyAgent`, the agent's `com.apple.GamePolicyAgent` defaults):
+- The game library is keyed by **bundle ID** (+ LaunchServices identifier). Native Steam/Battle.net games are found through hint providers (`SteamGameMetadataHintProvider` reads `~/Library/Application Support/Steam/steamapps/appmanifest_*.acf`). Undertale and Planescape (native Steam) are in it. The CrossOver bottle's `Steam (Steam CS).app` was scanned and got no hints.
+- A running process is labelled a game by e.g. `labelReason=Allow-listed process path, launchedBy=Steam` (Undertale).
+- `cs2.exe` has no bundle ID, runs from `$TMPDIR/winetemp-…`, launched by a Wine process. **No supported way to get it recognised.** Faking an app bundle around Wine's loader would mean tampering with CrossOver's launch. Rejected: fragile, and outside what Sleight should do.
+
+**What a recognised game gets vs what forcing gives** (Undertale log 22:45, forced log 22:35, Chess 22:38):
+
+| Effect | Recognised game (Undertale) | Forced (CS2) |
+|---|---|---|
+| "Game mode enabled", status on | yes | yes |
+| System-wide `com.apple.system.console_mode_changed: 1`: Bluetooth (bluetoothd), Wi-Fi (airportd), background-task scheduler suspends (duetactivityscheduler) | yes | **yes** |
+| Per-process RunningBoard grants on the game (`IdentifiedGameGrant`, `FrontmostGrant`, `FullScreenGrant`, `ConsoleModeGrant`), "game mode runningboard domain" | yes | **no** |
+| Launcher/overlay marked "critical service" | yes | no |
+| Notification, Games rocket icon, overlay | yes | no |
+
+**Conclusion:** forced Game Mode is **not** obsolete. It delivers the system-wide half: background activity suspended, Bluetooth and Wi-Fi in console mode. What it can't deliver for a CrossOver game is the **per-game half**: RunningBoard priority grants on the game process itself, which need Apple to identify the process. That's out of reach. (The game still gets normal foreground-app treatment from being frontmost.)
+
+**For the UI/README:** describe the feature honestly, as system-wide Game Mode (background work paused, lower Bluetooth latency), not "macOS treats your game as a game".
+
+---
+
+## 2026-12-14 · Phase 0 · Full Game Mode for a CrossOver game: the launcher spike works (variant B)
+
+**Idea:** a tiny app bundle that macOS recognises as a game (`LSApplicationCategoryType = public.app-category.games`, `LSSupportsGameMode = true`) starts CrossOver's Steam if needed, then **replaces itself** (execve, same PID) with the game. `gamepolicyd` keeps tracking a recognised game across exec ("process likely exec'd a new binary"). Code: `spikes/gamemode-launcher/` (`build.sh` makes `CS2 Launcher A.app` and `CS2 Launcher B.app` in `build/`). No CrossOver files touched.
+
+**Variant A, CrossOver's supported path** (`exec bin/wine --bottle "Steam CS" C:\…\cs2.exe …`):
+- Launcher recognised: `Found game … labelReason=LSSupportsGameMode (Info.plist)`, IdentifiedGameGrant, gaming session active, Games rocket icon shown.
+- But CrossOver's `bin/wine` (Perl) execs Wine's loader on **`winewrapper.exe`**, which starts `cs2.exe` as a **separate process**. The recognised PID became winewrapper (11698); cs2.exe (11703) was "Ignoring". **Game Mode stayed paused/off.** ✗
+
+**Variant B, same process** (ask CrossOver for the bottle's environment with `bin/wine --bottle "Steam CS" --no-update --ux-app /usr/bin/env`, then `execve($WINELOADER, C:\…\cs2.exe, -steam -nojoy -novid -high)` with that env + `SteamAppId=SteamGameId=730`, cwd = the game's `bin/win64`):
+- `cs2.exe` ran **as the launcher's PID (11828)**. CS2 started normally (Grimm): graphics, Steam login fine; it attached to the already-running CrossOver Steam, no relaunch.
+- `gamepolicyd` gave it **everything a native game gets**: IdentifiedGameGrant → FrontmostGrant → **FullScreenGrant → ConsoleModeGrant** on pid 11828, "Game mode enabled", "Set DPS to 2", **"Enabled DPS for launcher"** (the per-game step), `console_mode_changed: 1` (Bluetooth, Wi-Fi, background scheduler), "Posted game mode enabled notification". ✓
+- Fullscreen *windowed* counted as fullscreen.
+- When the game left the front, Game Mode went off after Apple's hysteresis timer. Normal behaviour.
+- Harmless warnings: the agent couldn't look up the bundle record after the exec ("This process is not the executable of a bundle") for its per-game user toggle. Game Mode was allowed anyway.
+- Grimm saw the rocket icon but no notification, although the agent logged that it posted one. Possibly suppressed while a fullscreen game is in front or by Focus. Not important.
+
+**Trade-offs of variant B:**
+- The game must be started from the launcher (Dock/Spotlight), not Steam's Play button. Steam-launched games still get forced (system-wide) Game Mode.
+- It bypasses `winewrapper.exe`, CrossOver's process supervisor. CS2 ran fine, but CrossOver's own "running programs" handling may not see the process the usual way. Unverified.
+- It depends on CrossOver's CLI behaviour (`--ux-app`, `WINELOADER` in the env), which is undocumented and could change between CrossOver versions → detect and fail soft (fall back to forced mode).
+- Untested: the Steam-not-running path (launcher starts Steam first), and other games (anti-cheat, launchers that relaunch through Steam).
+
+**Status:** proven for CS2. Whether it becomes a Sleight feature, and how it looks, is Grimm's call.
+
+---
+
+## 2026-12-14 · Decision: Game Mode = launcher with forced fallback, with breakage detection (Grimm)
+
+**Decision (Grimm):** per game profile, Sleight can create a Game Mode launcher (spike variant B) for full Game Mode. When the game is started any other way (Steam's Play button), or the launcher can't work, Sleight forces system-wide Game Mode as planned. Grimm's condition: **we must be able to tell when the launcher broke**, so we know to update it.
+
+**The missing notification, explained (logs):** for launcher B, `GamePolicyAgent` posted the "Game Mode on" notification (`req:"consoleModeEnableID"`) at 22:58:02.68. **About 1 s later the agent itself withdrew it** ("Removing all delivered notifications"), and NotificationCenter logged "Unable to find any match from visible notification groups": it was removed before it was ever shown. **Exactly the same happened for Undertale** (native Steam game: posted 22:45:13.60, withdrawn 22:45:14.67). Apple's agent does this, not something our launcher lacks. Grimm did see the Chess one, so it sometimes wins the race. Not a recognition signal, so we don't rely on it.
+
+**Signal Sleight can use without Xcode:** `gamepolicyd` posts the darwin notifications `com.apple.system.console_mode_changed` (bluetoothd logged `: 1` when Game Mode turned on) and `com.apple.system.fullscreen_gaming_session_changed`. Their state is readable (`notifyutil -g …` → `0` with no game running). To confirm in Phase 2: state reads `1` while Game Mode is on.
+
+**Breakage detection (approach; how it is shown to the user is decided with Grimm in Phase 2):**
+1. **Pre-flight, every launch (inside the launcher):** CrossOver present; `wine --ux-app /usr/bin/env` returns `WINELOADER` + `WINEPREFIX`; the loader exists; the bottle and game exe exist. If any check fails, don't attempt variant B. Start the game through CrossOver's normal path instead (the game still runs), record the reason, and Sleight forces Game Mode.
+2. **Hand-off:** right before exec, the launcher tells Sleight "profile X, PID N, method B" (small status file or distributed notification).
+3. **Post-launch verification (Sleight):**
+   - within ~30 s, PID N's executable name must be the game's (e.g. `cs2.exe`). Otherwise: "game didn't start in the launcher's process" (e.g. it relaunched through Steam);
+   - when that PID is front and fullscreen, Game Mode must turn on within ~10 s (`console_mode_changed` = 1, or `gamepolicyctl` status if present). Otherwise: "macOS no longer recognises it".
+   - On either failure: force Game Mode for this session (fallback) and mark the launcher **broken** with the reason.
+4. **Version stamp:** store the CrossOver version (its Info.plist) and macOS version at the last successful verification. If either changes, the launcher shows as **unverified** until the next launch passes.
+
+Each launcher thus has a state: working (last verified date + versions) / unverified (something updated since) / broken (reason). That tells us when to update it.
+
+---
+
+## 2026-12-14 · Phase 0 closed (Grimm)
+
+"Done when" met: the acceleration mechanism is chosen (public `IOHIDSetParameter` + `com.apple.mouse.linear`), the Game Mode mechanism is chosen (`gamepolicyctl` without admin, launcher with forced fallback), and the CS2 matching rule is known (executable name; start by watch/poll, stop by terminate + PID watch). Scroll classification is verified (`isContinuous == 0` = wheel). Frametime measurements dropped by decision.
+
+Carried into later phases, untested so far: launcher with Steam not running, crash/kill stop detection, `console_mode_changed` state = 1 during Game Mode, `runningApplications` KVO for Wine processes.
+
+Next: Phase 1, in a fresh session.

@@ -1,0 +1,210 @@
+# PLAN — Sleight
+
+Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
+
+Status: **Phase 0 closed (14 Dec 2026).** All mechanisms chosen and verified; see docs/decisions.md. Next: Phase 1 (skeleton and reverse).
+
+---
+
+## 1. Goals
+
+1. **Reverse the mouse wheel only.** Flip the scroll direction for wheel mice while the trackpad (and Magic Mouse) keeps natural scrolling. The global macOS setting is never touched.
+2. **Smooth scrolling for wheel mice.** Turn notched wheel steps into smooth, eased scrolling, with tunable feel. **Requirement (Grimm, 14 Dec 2026):** when smooth scrolling is on, the app's settings let the user set **scrolling speed** and **step** (distance per notch). How these controls look and behave is decided with Grimm before Phase 3's UI is built.
+3. **Per-app profiles that switch automatically.**
+   - Pointer acceleration off while a chosen app/game is in front, back on when you leave it.
+   - macOS Game Mode forced on while a chosen game's process is running, restored when it exits.
+   - Scroll pass-through for games (no smoothing, no reversal) so wheel binds keep working.
+4. **Easy manual control.** One click in the menu bar to toggle acceleration, independent of profiles.
+
+## 2. Non-goals (for v1)
+
+- Button remapping, gestures, keyboard shortcuts.
+- Changing the mouse's polling rate or DPI (hardware-side; done in the mouse's own software).
+- Windows/Linux versions.
+- Mac App Store distribution (impossible: the app needs Accessibility access and can't be sandboxed).
+
+---
+
+## 3. Research summary (why the app is shaped like this)
+
+### 3.1 The CS2 / CrossOver "microstutter" and ExactMouse
+- **SteelSeries ExactMouse Tool** works with any mouse and only disables macOS pointer acceleration. It has a "force" option that re-applies the setting if something turns acceleration back on. It does nothing hardware-side.
+- **Why it matters more under CrossOver:** CS2 reads Windows *raw input*, which on Windows is unaccelerated. Wine has historically filled raw input with the desktop's processed movement, acceleration included. (This is documented for X11; Wine's Wayland driver only recently gained proper unaccelerated input. CrossOver's Mac driver: **unverified**.) So macOS acceleration likely leaks straight into CS2's aim, which feels choppy or inconsistent even when fps is stable.
+- **A different, real stutter exists:** Wine bug 46976. With high-polling-rate mice (1000 Hz), games under Wine get frametime spikes while the camera moves. Lowering the polling rate (500/250/125 Hz) fixes it. ExactMouse can't help with this one.
+- **Diagnosis rule:** if the frametime graph spikes only while moving the mouse, it's polling rate. If frametimes are flat but aim feels choppy, it's acceleration.
+- **Open question:** macOS 14+ has a built-in "Pointer acceleration" switch, yet users report ExactMouse still helps. Either they set different things, or something re-enables acceleration. **Phase 0 answers this with a delta logger.**
+
+### 3.2 Game Mode and CrossOver
+- Game Mode activates for full-screen, front-most apps whose Info.plist marks them as games (`LSApplicationCategoryType = public.app-category.games`, plus `LSSupportsGameMode` on macOS 26 / `GCSupportsGameMode` on 14–15).
+- **CrossOver games never qualify:** each Windows process registers as its own app with no bundle ID, run from `$TMPDIR/winetemp-*/` as a hard link to Wine's loader named after the .exe (e.g. `cs2.exe`). There's no Info.plist to classify. Editing CrossOver.app's plist doesn't help: child processes don't inherit Info.plist values, and editing it breaks the app's signature.
+- **Apple has no public API to trigger Game Mode.** The only lever: Xcode's `gamepolicyctl game-mode set on`, which forces Game Mode **system-wide**. It needs Xcode installed and can't be redistributed inside the app.
+- **Expected benefit:** less background activity, so steadier frametimes and better 1% lows, not higher average fps. Evidence from CrossOver users is mixed; measure it.
+
+### 3.3 Prior art
+- **LinearMouse** — MIT, Swift, actively maintained. Does per-device reverse, smoothed scrolling, acceleration off, per-app schemes, and matching bundle-less processes by executable name. **Main technical reference.** MIT code may be reused with attribution (compatible with GPL-3.0).
+- **Mos** — CC BY-NC 4.0. **Read for ideas only; never copy its code** (license is incompatible with GPL-3.0).
+- **Scroll Reverser**, **Mac Mouse Fix** — useful for behavioural comparison.
+- Why build anyway: Grimm prefers his own utilities. This one gets a gaming-first focus (Game Mode handling, game profiles) and is a good learning project.
+
+---
+
+## 4. Stack and platform
+
+- **Language/UI:** Swift. AppKit `NSStatusItem` menu bar app; SwiftUI for the settings window. No Dock icon (`LSUIElement`).
+- **Why not Tauri** (Grimm's default stack): every feature lives in macOS-only low-level APIs (event taps, IOKit HID, NSWorkspace). Tauri would be a web view wrapped around Swift code you'd write anyway.
+- **Minimum macOS:** 14 (Sonoma). Developed on macOS 26 Tahoe, Apple silicon.
+- **Permissions:** Accessibility (for the scroll event tap). No sandbox. Hardened runtime on.
+- **Distribution:** GitHub releases (zip/dmg); Homebrew cask later. Notarization needs a paid Apple Developer account. Until then, document the Gatekeeper first-launch step in the README.
+- **License:** GPL-3.0. A `THIRD_PARTY_NOTICES.md` file holds credits and the MIT notice for any LinearMouse-derived code.
+
+---
+
+## 5. Architecture
+
+```
+App/
+  AppDelegate / MenuBar       status item, menu, quick toggles
+  Settings (SwiftUI)          profiles editor, scroll tuning, permissions status
+Core/
+  ScrollTap                   CGEventTap on scroll events; routes to Reverser/Smoother
+  DeviceClassifier            wheel vs continuous (trackpad / Magic Mouse) per event
+  Reverser                    flips deltas for wheel events only
+  Smoother                    swallows wheel ticks, animates, posts synthetic scrolls
+  PointerController           reads/sets pointer acceleration; saves + restores original
+  GameModeController          wraps gamepolicyctl; saves + restores original state
+  AppWatcher                  front-most app changes; process launch/exit (incl. Wine)
+  ProfileEngine               resolves the active settings from config + current state
+  StateGuard                  crash-safe journal of anything changed system-wide
+Config/
+  ConfigStore                 JSON config file, schema versioned
+```
+
+### 5.1 Scroll interception
+- A single `CGEventTap` on `scrollWheel`, session level, head insert, default (modifying) tap.
+- Re-enable the tap on `tapDisabledByTimeout` / `tapDisabledByUserInput`; keep the callback fast.
+- **Wheel vs trackpad:** continuous devices set the scroll event's "is continuous" field and carry scroll/momentum phases. A wheel's events don't. Reverse and smooth **only non-continuous** events.
+- **Reverse:** negate the vertical (and optionally horizontal) delta fields: line delta, point delta and fixed-point delta, kept consistent with each other.
+- **Synthetic events** the app posts are tagged (event source user data) so the tap ignores its own output.
+
+### 5.2 Smoother
+- On a wheel tick: add to a target distance and swallow the original event.
+- A display-synced loop (`CADisplayLink` via `NSScreen`/`NSView` on macOS 14+) eases toward the target and posts continuous pixel scroll events with proper began/changed/ended phases.
+- Tunables: step size, speed gain, duration/easing, acceleration on fast spins. **Step and speed are user-facing settings** (Goal 2); the others may stay internal or advanced, to be decided.
+- Phase 0 finding: macOS hands the tap wheel deltas that are already accelerated on fast spins (see docs/decisions.md). A user-set "step" is only predictable if the Smoother counts notches (sign of each event) and applies its own distance and curve, so that's the likely approach. Confirm in Phase 3.
+- Hardest part, with the most tuning. Read LinearMouse's smoothed engine first. Known pitfall: smooth scrolling misbehaving in full-screen games, which is why game profiles bypass it.
+
+### 5.3 PointerController (acceleration)
+- **Mechanism (decided in Phase 0, see docs/decisions.md):** the same path System Settings' "Pointer acceleration" switch uses, so the two never disagree. Read with `IOHIDGetParameter` and apply with `IOHIDSetParameter` (via `NXOpenEventStatus`) on `HIDUseLinearScalingMouseAcceleration` (1 = off, 0 = on), and write the `com.apple.mouse.linear` preference key to match. Public but deprecated API; no private API. Writing the key alone does nothing live; setting the value through the HID event system works live but leaves the switch stale.
+- Optional "enforce" mode (ExactMouse-style): re-apply if something turns acceleration back on while a profile wants it off.
+- Before changing anything, record the original value in StateGuard.
+
+### 5.4 GameModeController
+- Locate `gamepolicyctl` via `xcrun --find gamepolicyctl`. If it's missing, the feature shows as unavailable ("requires Xcode"), not as an error.
+- Before forcing: read and journal the current mode. Force on: `game-mode set on`. Restore: set back to the journaled state (normally `auto`). **Never "off"**, which would block Game Mode for native Mac games. Confirm the exact subcommands with `gamepolicyctl --help` in Phase 0.
+- **Reference count** of running game processes: force on when the first starts, restore when the last exits.
+- **Game Mode launcher (decided 14 Dec 2026, see docs/decisions.md):** for full Game Mode (per-game grants, not just the system-wide half), Sleight can create, per game profile, a small launcher app bundle marked as a game (`LSApplicationCategoryType = games`, `LSSupportsGameMode`). It starts CrossOver's Steam if needed, asks CrossOver for the bottle's environment, then `execve`s Wine's loader on the game exe, so the game runs in the process macOS recognised. Forced Game Mode stays the fallback (game started from Steam, or the launcher fails).
+- **Launcher breakage detection (required):** pre-flight checks in the launcher, a PID hand-off to Sleight, post-launch verification (the PID became the game; Game Mode turned on when front + fullscreen), and a CrossOver/macOS version stamp. Each launcher shows working / unverified / broken (with reason). How this is presented: decide with Grimm in Phase 2.
+- If it needs admin rights (Phase 0 finding), decide between a one-time privileged helper (`SMAppService` daemon) or dropping the feature to "manual with prompt".
+
+### 5.5 AppWatcher and triggers
+- **"While in front"** trigger: `NSWorkspace.didActivateApplicationNotification`. Used for acceleration and scroll pass-through.
+- **"While running"** trigger: start from watching `NSWorkspace.runningApplications` plus a ~2 s process poll, because **Wine processes produce no launch notification** (Phase 0). Stop from the terminate notification plus a `DispatchSource` process exit watch on the PID (catches crashes). Used for Game Mode.
+- **Matching:** by bundle ID, or by executable name/path for bundle-less processes (e.g. `cs2.exe` under CrossOver).
+
+### 5.6 StateGuard (crash safety, non-negotiable)
+- Every system-wide change (acceleration, Game Mode) is written to a journal file **before** it's applied, with the original value.
+- On normal quit: restore everything. On launch: if the journal has entries and no matching game is running, restore and clear.
+- Goal: the user can never be left with acceleration stuck off or Game Mode stuck on.
+
+### 5.7 Config
+- `~/Library/Application Support/Sleight/config.json`, sorted keys, `schemaVersion` field.
+- Draft shape:
+
+```json
+{
+  "schemaVersion": 1,
+  "global": {
+    "scroll": { "reverseWheel": true, "reverseHorizontal": false,
+                "smooth": { "enabled": true, "step": 60, "durationMs": 220, "gain": 1.0 } },
+    "pointer": { "acceleration": "system" }
+  },
+  "profiles": [
+    {
+      "name": "Counter-Strike 2",
+      "match": { "executableName": "cs2.exe" },
+      "whileFront":   { "pointer": { "acceleration": "off", "enforce": true },
+                        "scroll":  { "passThrough": true } },
+      "whileRunning": { "gameMode": "forceOn" }
+    }
+  ]
+}
+```
+
+---
+
+## 6. Phases
+
+Each phase ends with a short entry in `docs/decisions.md` and a manual test pass.
+
+### Phase 0 — Spike and diagnosis (throwaway code in `spikes/`)
+1. **Delta logger** (CLI): log mouse-move events showing processed delta vs unaccelerated delta fields, plus the scroll "is continuous" field and phases.
+2. Run it with: acceleration on / system switch off / ExactMouse running. **Record which setting changes what.** This answers the open question in 3.1 and picks the mechanism for 5.3.
+3. **CS2 under CrossOver:** check what `lsappinfo` / `NSWorkspace` report for the game (name, path, launch/terminate notifications?).
+4. **gamepolicyctl:** exact subcommands, how to read the current state, whether admin is needed, whether a forced mode survives the game going windowed.
+5. ~~**Measure:** CS2 frametime graph with: polling 1000 vs 500 Hz, acceleration on vs off, Game Mode auto vs forced.~~ **Dropped (Grimm, 14 Dec 2026):** the app's job is to provide these settings; any gameplay improvement is a bonus, not something to prove.
+
+Done when: mechanisms for acceleration and Game Mode are chosen, and the CS2 matching rule is known.
+
+### Phase 1 — Skeleton and reverse
+- Xcode project, menu bar app, no Dock icon, settings window shell.
+- Accessibility onboarding: detect, prompt, deep-link to the System Settings pane, live status.
+- ScrollTap + DeviceClassifier + Reverser.
+- Launch at login (`SMAppService.mainApp`).
+
+Done when: the mouse wheel is reversed, the trackpad is untouched, and the app survives sleep/wake and the tap being disabled.
+
+### Phase 2 — Profiles, acceleration, Game Mode
+- ConfigStore, ProfileEngine, AppWatcher, StateGuard.
+- PointerController (manual toggle in menu + "while in front" profiles, enforce mode).
+- GameModeController ("while running" profiles, reference counting, Xcode detection).
+- Game Mode launcher: create per profile, pre-flight, PID hand-off, verification, version stamp, working/unverified/broken state, forced fallback.
+- Scroll pass-through for game profiles.
+
+Done when: launching CS2 flips acceleration off and forces Game Mode; alt-tabbing restores acceleration but keeps Game Mode; quitting or killing the app restores everything.
+
+### Phase 3 — Smooth scrolling
+- Smoother with display-synced animation and phases.
+- Tuning UI with live preview, incl. the user-facing **speed** and **step** settings (Goal 2).
+- Test in Safari, Chromium, Finder, Xcode, a PDF viewer and Ableton (apps that handle phases differently).
+
+Done when: it feels at least as good as Mos/LinearMouse in daily use, with no stuck momentum or double scrolling.
+
+### Phase 4 — Polish and release
+- Settings UI built properly (profiles editor with app picker incl. running processes; scroll tuning).
+- Quiet Grimm flavour: about page with the eye sigil, in the default Grimm edition (black/white/red house theme; use the grimm-design skill).
+- README (what, why, install, Gatekeeper step, permissions, FAQ incl. the polling-rate tip), `THIRD_PARTY_NOTICES.md`, signed release build, GitHub release.
+
+---
+
+## 7. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Acceleration mechanism changes between macOS versions | Isolate in PointerController; test on each major release; prefer the documented-ish path System Settings uses |
+| `gamepolicyctl` is an undocumented tool and may change or need admin | Feature is optional, detected at runtime, fails soft |
+| Event tap gets disabled by the system under load | Re-enable on timeout events; keep callback minimal |
+| App crash leaves system state changed | StateGuard journal + restore on launch |
+| Smooth scrolling breaks some apps | Per-app pass-through; ship smoothing as opt-in per profile if needed |
+
+## 8. Open questions
+- Does CrossOver's Mac driver send accelerated deltas as raw input? (Phase 0 measurement answers it in practice.)
+- ~~Is a privileged helper worth it for Game Mode if `gamepolicyctl` needs admin?~~ Not needed: it runs as the user (Phase 0).
+
+## 9. References
+- LinearMouse: https://github.com/linearmouse/linearmouse (MIT)
+- Mos: https://github.com/Caldis/Mos (CC BY-NC 4.0, ideas only)
+- Wine bug 46976 (high polling rate stutter): https://bugs.winehq.org/show_bug.cgi?id=46976
+- CrossOver forum, Game Mode never turns on for CrossOver games: https://www.codeweavers.com/support/forums/general/?msg=361553&t=27
+- Apple, no programmatic Game Mode: https://developer.apple.com/forums/thread/755799
+- Apple, enabling Game Mode keys: https://developer.apple.com/forums/thread/782343
+- Info.plist not inherited by child processes: https://www.developer.apple.com/forums/thread/787774
