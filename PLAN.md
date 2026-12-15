@@ -2,7 +2,7 @@
 
 Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
 
-Status: **Phase 2 in progress: 2a closed (15 Dec 2026), 2b next.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
+Status: **Phase 2 in progress: 2a and 2b closed (15 Dec 2026), 2c next.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
 
 ---
 
@@ -13,7 +13,7 @@ Status: **Phase 2 in progress: 2a closed (15 Dec 2026), 2b next.** Phases 0 and 
 3. **Per-app profiles that switch automatically.**
    - Pointer acceleration off while a chosen app/game is in front, back on when you leave it.
    - macOS Game Mode forced on while a chosen game's process is running, restored when it exits.
-   - Scroll pass-through for games (no smoothing, no reversal) so wheel binds keep working.
+   - Per-app scroll: reverse and smoothing each on or off (or following the global setting), so game wheel binds keep working (decided 15 Dec 2026; replaces a single pass-through switch).
 4. **Easy manual control.** One click in the menu bar to toggle acceleration, independent of profiles.
 
 ## 2. Non-goals (for v1)
@@ -127,7 +127,7 @@ Config/
   "schemaVersion": 1,
   "global": {
     "scroll": { "reverseWheel": true,
-                "smooth": { "enabled": true, "step": 60, "durationMs": 220, "gain": 1.0 } },
+                "smooth": { "enabled": false, "step": 60, "durationMs": 220, "gain": 1.0 } },
     "pointer": { "acceleration": "system" }
   },
   "profiles": [
@@ -135,7 +135,7 @@ Config/
       "name": "Counter-Strike 2",
       "match": { "executableName": "cs2.exe" },
       "whileFront":   { "pointer": { "acceleration": "off", "enforce": true },
-                        "scroll":  { "passThrough": true } },
+                        "scroll":  { "reverse": true, "smooth": false } },
       "whileRunning": { "gameMode": "forceOn" }
     }
   ]
@@ -174,7 +174,7 @@ Built in four steps, each with its own test pass (decided 15 Dec 2026): **2a** S
 - PointerController (manual toggle in menu + "while in front" profiles, enforce mode).
 - GameModeController ("while running" profiles, reference counting, Xcode detection).
 - Game Mode launcher: create per profile, pre-flight, PID hand-off, verification, version stamp, working/unverified/broken state, forced fallback.
-- Scroll pass-through for game profiles.
+- Per-profile scroll reverse and smooth (smooth is a placeholder until Phase 3).
 
 Done when: launching CS2 flips acceleration off and forces Game Mode; alt-tabbing restores acceleration but keeps Game Mode; quitting or killing the app restores everything.
 

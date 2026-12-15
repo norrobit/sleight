@@ -2,10 +2,15 @@ import Foundation
 
 /// Reads and writes `~/Library/Application Support/Sleight/config.json`.
 ///
-/// Two rules keep the user's file safe:
-/// - A file that can't be read is moved aside (not deleted), and Sleight starts from defaults.
+/// Rules that keep the user's file safe:
+/// - At launch, a file that can't be read is moved aside (not deleted), and Sleight starts from
+///   defaults.
 /// - A file from a newer Sleight (higher `schemaVersion`) is used as far as it can be read but
 ///   never written over, so going back to an older build doesn't destroy newer settings.
+/// - A file with a profile that can't be read is used without that profile and never written
+///   over, so the skipped profile isn't dropped from it (2b).
+/// - While Sleight runs, the user may edit the file (decision F1). A save that can't be read is
+///   left alone: Sleight keeps its last good config and stops writing until the file reads again.
 final class ConfigStore {
     enum LoadOutcome: Equatable {
         /// The file was read.
@@ -18,6 +23,8 @@ final class ConfigStore {
         case newerSchema(Int)
         /// The file couldn't be read or moved aside; running on defaults, and it won't be written.
         case unreadable
+        /// The file was read, but `count` profiles couldn't be; it won't be written.
+        case skippedProfiles(Int)
     }
 
     static var defaultFileURL: URL {
@@ -49,6 +56,11 @@ final class ConfigStore {
                 Log.config.notice("Config is schema \(config.schemaVersion), newer than this build; not writing it")
                 return (config, .newerSchema(config.schemaVersion))
             }
+            if config.skippedProfiles > 0 {
+                isReadOnly = true
+                Log.config.error("\(config.skippedProfiles) profile(s) in the config couldn't be read and were skipped; not writing the file until it's fixed")
+                return (config, .skippedProfiles(config.skippedProfiles))
+            }
             return (config, .loaded)
         } catch {
             let config = SleightConfig()
@@ -61,6 +73,26 @@ final class ConfigStore {
             Log.config.error("Config unreadable (\(error.localizedDescription, privacy: .public)); moved to \(movedTo.lastPathComponent, privacy: .public)")
             saveLogged(config)
             return (config, .recoveredFromInvalid(movedTo: movedTo))
+        }
+    }
+
+    /// Re-reads the file after the user changed it (the file watcher calls this).
+    /// Returns the new config, or nil to keep the current one: if the file is gone, or can't be
+    /// read (most likely a save in the middle of an edit). Never moves the file aside.
+    func reload() -> SleightConfig? {
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        do {
+            let config = try JSONDecoder().decode(SleightConfig.self, from: data)
+            let newer = config.schemaVersion > SleightConfig.currentSchemaVersion
+            isReadOnly = newer || config.skippedProfiles > 0
+            if config.skippedProfiles > 0 {
+                Log.config.error("\(config.skippedProfiles) profile(s) couldn't be read and were skipped; not writing the file until it's fixed")
+            }
+            return config
+        } catch {
+            isReadOnly = true
+            Log.config.error("Config changed but can't be read (\(error.localizedDescription, privacy: .public)); keeping the last good settings and not writing until it reads again")
+            return nil
         }
     }
 

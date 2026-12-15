@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// The General pane (decided 2026-12-14): reverse mouse wheel, launch at login, Accessibility status.
+/// 2b adds a greyed-out "Smooth scrolling" placeholder until Phase 3 (decided 2026-12-15).
 /// Native grouped form, no custom styling: a clean Mac utility first.
 struct SettingsView: View {
     @Bindable var model: AppModel
@@ -9,6 +10,13 @@ struct SettingsView: View {
         Form {
             Section {
                 Toggle("Reverse mouse wheel", isOn: $model.reverseWheel)
+                VStack(alignment: .leading, spacing: 2) {
+                    Toggle("Smooth scrolling", isOn: .constant(model.smoothScrolling))
+                        .disabled(true)
+                    Text("Not built yet.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Section {

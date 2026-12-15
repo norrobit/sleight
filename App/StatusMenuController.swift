@@ -2,6 +2,7 @@ import AppKit
 
 /// The menu bar icon and its menu (decided 2026-12-14):
 ///   [status line, only when something's wrong]
+///   [Profile: ‹name›, only while a profile is in control (2b, decision E1)]
 ///   Reverse Mouse Wheel ✓
 ///   Pointer Acceleration ✓   (2a, decision B1: checked = acceleration on, as in System Settings)
 ///   Settings…
@@ -39,13 +40,17 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        if let status = statusLine() {
-            menu.addItem(status)
-            menu.addItem(.separator())
-        }
+        let status = statusLine()
+        let profile = profileLine()
+        if let status { menu.addItem(status) }
+        if let profile { menu.addItem(profile) }
+        if status != nil || profile != nil { menu.addItem(.separator()) }
 
+        // Decision E1: an item the active profile sets is greyed out and shows what's in effect.
+        let effective = model.effective
         let reverse = item("Reverse Mouse Wheel", #selector(toggleReverse))
-        reverse.state = model.reverseWheel ? .on : .off
+        reverse.state = effective.reverse ? .on : .off
+        reverse.isEnabled = !effective.profileSetsReverse
         menu.addItem(reverse)
 
         // Re-read first: the user may have changed it in System Settings since the last look.
@@ -53,6 +58,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         let acceleration = item("Pointer Acceleration", #selector(togglePointerAcceleration))
         if let live = model.pointerAcceleration {
             acceleration.state = live == .on ? .on : .off
+            acceleration.isEnabled = !effective.profileSetsAcceleration
         } else {
             // Can't be read on this Mac: shown greyed out, never an error (hard rule 7).
             acceleration.isEnabled = false
@@ -88,6 +94,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             line.isEnabled = false
             return line
         }
+    }
+
+    /// "Profile: ‹name›", grey and not clickable, while a profile is in control (decision E1).
+    private func profileLine() -> NSMenuItem? {
+        guard let name = model.effective.profileName else { return nil }
+        let line = NSMenuItem(title: "Profile: \(name)", action: nil, keyEquivalent: "")
+        line.isEnabled = false
+        return line
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {

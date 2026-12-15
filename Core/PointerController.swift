@@ -7,6 +7,10 @@ import Observation
 /// Rule (decision A1, 2026-12-15): Sleight's setting only means something while it *differs*
 /// from the user's own value. Asking for the user's own value releases the hold, and the setting
 /// goes back to `.system`, so no journal entry is ever kept for a no-op.
+///
+/// Enforce (decision G1, 2b): while a profile enforces a value, an outside change is put back
+/// within a second instead of winning. Whatever the system had then becomes the value restored
+/// when the profile ends.
 @MainActor
 @Observable
 final class PointerController {
@@ -19,9 +23,13 @@ final class PointerController {
 
     @ObservationIgnored private let stateGuard: StateGuard
     @ObservationIgnored private var watchTimer: Timer?
+    @ObservationIgnored private var watchInterval: TimeInterval = 0
+    /// The value being enforced, or nil when nothing is.
+    @ObservationIgnored private var enforced: Acceleration?
 
-    /// How often to look for an outside change while holding. One cheap HID read each time.
-    private static let watchInterval: TimeInterval = 5
+    /// How often to look for an outside change. One cheap HID read each time.
+    private static let holdingInterval: TimeInterval = 5
+    private static let enforcingInterval: TimeInterval = 1
 
     init(stateGuard: StateGuard) {
         self.stateGuard = stateGuard
@@ -33,7 +41,8 @@ final class PointerController {
     /// Applies `setting` and returns it as it actually ended up: `.system` if the wanted value is
     /// the user's own. If acceleration is unavailable the setting is kept as asked (it may work
     /// later), but nothing changes.
-    func apply(_ setting: AccelerationSetting) -> AccelerationSetting {
+    func apply(_ setting: AccelerationSetting, enforce: Bool = false) -> AccelerationSetting {
+        enforced = enforce ? setting.held : nil
         defer { refresh() }
         guard let wanted = setting.held else {
             stateGuard.releaseAcceleration()
@@ -63,7 +72,9 @@ final class PointerController {
     /// Re-reads the live value and checks for an outside change. Called when the menu opens and
     /// by the watch timer.
     func refresh() {
-        if stateGuard.dropAccelerationIfChangedElsewhere() {
+        if let wanted = enforced {
+            enforceIfChanged(wanted)
+        } else if stateGuard.dropAccelerationIfChangedElsewhere() {
             onChangedElsewhere?()
         }
         let value = PointerAcceleration.read()
@@ -73,16 +84,31 @@ final class PointerController {
 
     // MARK: - Private
 
-    /// The timer only runs while Sleight holds acceleration: nothing to watch otherwise.
+    /// Something changed acceleration while a profile enforces a value: set it again.
+    private func enforceIfChanged(_ wanted: Acceleration) {
+        guard let live = PointerAcceleration.read(), live != wanted else { return }
+        // Forget the old entry (its "applied" no longer matches), then hold again: the value
+        // just found becomes the one restored when the profile ends.
+        _ = stateGuard.dropAccelerationIfChangedElsewhere()
+        let result = stateGuard.holdAcceleration(wanted)
+        Log.app.notice("Enforce: pointer acceleration was changed to \(live.rawValue, privacy: .public); set back to \(wanted.rawValue, privacy: .public) (\(String(describing: result), privacy: .public))")
+    }
+
+    /// The timer runs every second while enforcing, every 5 s while merely holding, and not at
+    /// all otherwise: nothing to watch.
     private func updateWatchTimer() {
         let holding = stateGuard.currentJournal().pointerAcceleration != nil
-        if holding, watchTimer == nil {
-            watchTimer = Timer.scheduledTimer(withTimeInterval: Self.watchInterval, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
-            }
-        } else if !holding, let timer = watchTimer {
-            timer.invalidate()
-            watchTimer = nil
+        let interval: TimeInterval? = enforced != nil ? Self.enforcingInterval
+            : holding ? Self.holdingInterval : nil
+
+        let current: TimeInterval? = watchTimer == nil ? nil : watchInterval
+        guard interval != current else { return }   // already running at the right pace
+        watchTimer?.invalidate()
+        watchTimer = nil
+        guard let interval else { return }
+        watchInterval = interval
+        watchTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
         }
     }
 }

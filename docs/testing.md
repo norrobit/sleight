@@ -131,3 +131,63 @@ Results (Grimm, 2026-12-15): group 4: at log-out Sleight restored acceleration o
 - [x] **Watchdog killed** (`kill -9 SleightGuard`): a new one started 1 s later ("Watchdog exited (status 9) while Sleight runs; starting a new one").
 - [x] **Both killed** (watchdog, then Sleight): the change stayed held until relaunch; the relaunch restored it first ("Restoring settings an earlier run left changed"), then applied the setting again.
 - Saved key `com.apple.mouse.linear` stayed `1` through every run. Config set back to `"system"` afterwards.
+
+---
+
+## Phase 2b — Profiles, front-app switching, enforce, per-profile scroll
+
+Done when: a profile switches acceleration and wheel reversal as its app comes to the front and leaves it, enforce holds the profile's value, the menu shows the profile (decision E1), and a hand-edited config never loses data.
+
+Profiles are written by hand in `~/Library/Application Support/Sleight/config.json` (decision F1); Sleight picks up each save. Add a `"profiles"` list next to `"global"`:
+
+```json
+"profiles": [
+  { "name": "Counter-Strike 2",
+    "match": { "executableName": "cs2.exe" },
+    "whileFront": { "pointer": { "acceleration": "off" },
+                    "scroll":  { "reverse": true, "smooth": false } } },
+  { "name": "TextEdit test",
+    "match": { "bundleID": "com.apple.TextEdit" },
+    "whileFront": { "pointer": { "acceleration": "on" },
+                    "scroll":  { "reverse": false } } }
+]
+```
+
+Each setting is optional (left out = follow your own setting). `"enforce": false` inside `pointer` turns enforce off (it's on by default). `smooth` is kept but does nothing until Phase 3.
+
+Watch it with `/usr/bin/log stream --predicate 'subsystem == "com.eyeofgrimm.sleight"'`: "Profile now: …", "Holding …", "Restored …", "Enforce: …", "Config file changed; reloaded …".
+
+### 1. Settings
+- [x] Settings shows "Smooth scrolling" under "Reverse mouse wheel", greyed out, with "Not built yet." under it. It can't be switched.
+
+### 2. A profile follows the front app (TextEdit test profile)
+- [x] Save the config with the TextEdit profile. Open TextEdit with a long document. Expected: the pointer is accelerated and the wheel scrolls the system direction (not reversed). Log: "Profile now: TextEdit test".
+- [x] With TextEdit in front, open Sleight's menu. Expected (E1): a grey "Profile: TextEdit test" line at the top; "Reverse Mouse Wheel" greyed out and unchecked; "Pointer Acceleration" greyed out and checked.
+- [x] Switch to another app. Expected: back to your own settings at once (unaccelerated, reversed). Menu: no profile line, items clickable again.
+- [x] Switch back and forth a few times quickly: it always ends right.
+- [x] Quit Sleight while TextEdit is in front: unaccelerated again. Relaunch Sleight with TextEdit still in front (from Terminal: `open` the app): the profile applies at launch.
+
+Results (Grimm, 2026-12-15): all as expected. Log: the profile came and went with every switch ("Profile now: TextEdit test" / "none", held / restored each time). Quit with TextEdit in front restored acceleration; relaunched in the background (`open -g`) with TextEdit in front, the profile applied at launch.
+
+### 3. Counter-Strike 2 under CrossOver
+To feel the profile's "off" you need acceleration on outside the game: click "Pointer Acceleration" in the menu first (checked), and release it afterwards.
+- [x] Launch CS2 from Steam. Once it's in front: unaccelerated aim. Log: "Profile now: Counter-Strike 2".
+- [x] ⌘⇥ out to another app: accelerated again. Back into CS2: unaccelerated.
+- [x] **Wheel direction in CS2:** with `"reverse": true`, then with `"reverse": false` (save the config while the game runs; it applies on the next switch into the game or at once if in front). Note which direction CS2 sees for each, e.g. with the weapon-switch binds. This answers the open question of what Wine's Mac driver passes through.
+- [x] Quit CS2: back to your own settings.
+
+Results (Grimm, 2026-12-15): all as intended. Log: "Profile now: Counter-Strike 2" on every switch into the game and "none" on every switch out, so matching on `cs2.exe` works under CrossOver. The wheel in CS2 followed the profile in both settings (`reverse: true` and, after a live config change, `reverse: false`): CrossOver passes Sleight's direction through unchanged.
+
+### 4. Hand-editing never loses data
+- [x] Change a profile's `"acceleration"` to `"Off"` (capital O) and save. Expected log: "Profile 1 in the config can't be read, skipped: whileFront.pointer.acceleration: …" and "… not writing the file until it's fixed". Toggle "Reverse Mouse Wheel" in the menu: the file is **not** rewritten (your typo is still there). Fix the typo and save: picked up again, and the next menu toggle writes the file.
+- [x] Save the file half-finished (e.g. delete a closing brace). Expected log: "Config changed but can't be read … keeping the last good settings". The file is left as you saved it; no `config.invalid-*` file appears. Fix and save: picked up.
+
+Results (Grimm, 2026-12-15): all as expected. Log: the typo gave "Profile 1 in the config can't be read, skipped: …acceleration: … invalid String value Off" and "not writing the file until it's fixed"; menu toggles left the file as saved. Fixed: "reloaded (2 profile(s))", and the next toggle rewrote the file. The half-finished save gave "can't be read … keeping the last good settings"; no `config.invalid-*` file; once the brace was back the file read again.
+
+### Scripted (Claude, 2026-12-15, with a test profile for Firefox while Firefox was in front)
+- [x] Saving a profile, in place (`json.dump`) and as an editor-style replace (`mv` over the file): picked up within ~0.3 s ("Config file changed; reloaded"). The first attempt missed in-place saves: the watch was on the folder only; fixed by also watching the file.
+- [x] Profile matched by bundle ID applied at once: "Profile now: Test Firefox", acceleration held on (original off). Removing it: "Profile now: none", restored off.
+- [x] A half-written save ("{ \"global\": "): "can't be read … keeping the last good settings", the hold stayed, the file was left as written and not moved aside.
+- [x] Enforce on (default): acceleration switched off behind Sleight's back was set back on within 1 s ("Enforce: … set back to on").
+- [x] `"enforce": false`: the same change was kept; within 5 s "profile lets go until its app leaves the front".
+- Config restored byte for byte afterwards.

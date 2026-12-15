@@ -491,3 +491,40 @@ Every item in docs/testing.md → Phase 2a passed on Grimm's Mac (macOS 27.2.1, 
 **Noted for later:** the menu item shows greyed out when acceleration can't be read (standard macOS look; built without an explicit decision, Grimm didn't object on review). Two Sleights running at once isn't handled (it wasn't in Phase 1 either: their reversals cancel out); the journal's owner check at least keeps one from undoing the other's changes.
 
 Next: 2b (AppWatcher, ProfileEngine, "while in front" profiles). Before building, decide with Grimm how the menu shows a profile override, and how profiles are made before the Phase 4 editor.
+
+---
+
+## 2026-12-15 · Phase 2 · Decisions for step 2b (Grimm)
+
+**Per-profile scroll: reverse and smoothing, each chosen separately** (replaces the PLAN's single "scroll pass-through" switch). A profile's `whileFront.scroll` may set `"reverse": true|false` and `"smooth": true|false`; a key left out follows the global setting. "Pass-through" is just both `false`. Why: a smoothed notch breaks game wheel binds (one notch becomes a stream of small events), but a reversed notch is still one clean notch, so whether a game sees the wheel reversed is a preference. Grimm: let everyone choose. In 2b only `reverse` acts; `smooth` is read and kept, and takes effect in Phase 3.
+
+**Smooth-scrolling placeholder:** `global.scroll.smooth.enabled` (off) in the config, and a greyed-out "Smooth scrolling" toggle in Settings with "Not built yet." under it. Can't be switched until Phase 3, which designs the real controls (speed and step, Goal 2).
+
+**E1 · Menu while a profile is in control:** a grey, unclickable line "Profile: ‹name›" at the top; the items the profile sets ("Reverse Mouse Wheel", "Pointer Acceleration") are greyed out and show what's in effect. Items the profile doesn't set stay normal. Rejected: clickable items showing the user's own setting with notes (E2: two meanings for one checkmark); no indication (E3: the menu would say one thing while the game gets another).
+
+**F1 · Profiles are written by hand in config.json until the Phase 4 editor;** Sleight watches the file and picks up each save. Rejected: a "New Profile for ‹front app›" menu item (F2) and a minimal Profiles list in Settings (F3), both UI that Phase 4 would redesign. Consequence for safety: a save with a typo must never cost the user their file. While running, an unreadable file is left alone (not moved aside) and Sleight keeps its last good config and stops writing until the file reads again; a profile that can't be read is skipped and also stops Sleight writing (so the skipped profile isn't dropped from the file).
+
+**G1 · Enforce is a per-profile switch, on by default.** While the app is in front, an enforcing profile puts its acceleration back within 1 s if anything changes it (checked every second, only while such a profile is in front); what the system had becomes the value restored on leaving. Without enforce, the user's change wins until they leave the app. Rejected: always on (G2), which leaves no way to override in the game.
+
+**Matching and precedence (from the 2b approach, approved):** a profile matches by bundle ID or by executable name, case-insensitive (`cs2.exe`); first match in list order wins. "In front" means the frontmost app (not the app under the pointer). Active profile > manual setting > system value. Manual setting and profile share one StateGuard entry, so the journaled original is always the user's own value.
+
+---
+
+## 2026-12-15 · Phase 2 · Step 2b closed
+
+Every item in docs/testing.md → Phase 2b passed on Grimm's Mac.
+
+**Verified:**
+- **Profiles follow the front app:** applied and released on every switch, including quick ⌘⇥ back and forth; applied at launch when the app is already in front; quitting with a profile active restores.
+- **E1 menu:** "Profile: ‹name›" line, the items the profile sets greyed out showing what's in effect.
+- **CS2 under CrossOver** matched by `cs2.exe`. **Open question answered:** CrossOver passes Sleight's wheel direction through unchanged: in CS2 the wheel followed the profile's `reverse` both ways, including after a live config change.
+- **Enforce (G1):** on, a change behind Sleight's back was put back within 1 s; with `"enforce": false` the user's change won and the profile let go until its app leaves the front.
+- **Hand-editing (F1) never loses data:** saves are picked up in about 0.3 s, both in place and as an editor-style replace; a profile with a typo is skipped, logged with its path, and Sleight stops writing the file until it's fixed; a half-finished save is left as is and the last good settings are kept.
+
+**Built:** `Config/Profile.swift`, profiles and the smooth placeholder in `SleightConfig` (lenient per profile), `ConfigStore.reload()`, `ConfigWatcher` (folder and file), `Core/AppWatcher`, `Core/ProfileEngine` (pure), enforce in `PointerController`, one `applyEffective()` in `AppModel`, the E1 menu, the greyed Smooth scrolling toggle. 18 new unit tests (64 in all).
+
+**Fixed during the pass:** the first ConfigWatcher only watched the folder and missed in-place saves (`cp`, shell redirects); it now watches the file as well and re-arms after each event.
+
+**Noted for later:** config errors are only visible in the log; how (or whether) Settings should show "a profile was skipped" is a decision for Phase 4's editor. `whileRunning.gameMode` is read and kept, and acts from 2c.
+
+Next: 2c (GameModeController: forced Game Mode while a profile's app runs, reference count, Xcode detection). It builds on the Phase 0 `gamepolicyctl` results (top of this file).
