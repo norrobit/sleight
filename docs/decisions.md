@@ -839,3 +839,9 @@ Rejected: launcher-first titles (N2), a short form (N3).
 - **Noted, not fixed:** `Versions.crossOver` also reads through `Bundle(url:)`, so if CrossOver updates while Sleight is running, step 4 could record the old CrossOver version until Sleight restarts.
 - **Sections 5–8 run by Claude on the fixed build** (config edits, logs, files; details in `docs/testing.md`): all pass. On-screen parts (banner text and click, red step 4, captions, the two alerts) are left for Grimm: computer use can't reach Sleight's windows or Notification Center.
 - **Phase 2e checklist complete** (Grimm confirmed the on-screen parts: banners, step 4, captions, alerts). Phase 2 is done.
+- **"Made during the build" list (2e build entry): all 12 confirmed by Grimm (2026-12-15).**
+
+### 2026-12-15 · "May need an update" wording (Grimm): W1
+- **W1:** where the launcher itself may be behind (CrossOver changed, the game didn't start, no Game Mode), step 4 and the no-Game-Mode banner end with "Start it once from Steam, then try the launcher again. If it still fails, Sleight may need an update." It replaces "The launcher may need an update.", which pointed at something nothing in the window can do: a launcher is only updated by a newer Sleight, which rewrites its launchers on start (helper fingerprint). A Steam start re-learns the launch details, which fixes stale ones. One constant (`LauncherText.tryAgain`) feeds both. Rejected: W2 ("Sleight may need an update." alone, no first step).
+- **What happens behind it:** CrossOver changed → a spike on the new CrossOver, then the launcher is adjusted; the game didn't start → stale details (fixed by the Steam start) or the same as CrossOver changed; no Game Mode → a spike on what the new macOS needs, then the launcher's Info.plist keys. A rebuilt Sleight rewrites every launcher by itself.
+- Rendered: step 4 wraps to three lines at the editor's default and narrowest widths, light and dark.

@@ -35,8 +35,14 @@ enum LauncherText {
         }
     }
 
-    /// Whether "The launcher may need an update." fits: only where the launcher itself may be
-    /// behind (CrossOver or macOS changed under it), not where something it needs is missing.
+    /// What to try when the launcher itself may be behind (decision W1). Starting once from Steam
+    /// re-learns the launch details, which fixes stale ones; past that, only a newer Sleight
+    /// helps: it rewrites its launchers on start (helper fingerprint), and nothing in the
+    /// window can update a launcher, so the sentence names Sleight, not the launcher.
+    static let tryAgain = "Start it once from Steam, then try the launcher again. If it still fails, Sleight may need an update."
+
+    /// Whether `tryAgain` fits: only where the launcher itself may be behind (CrossOver or macOS
+    /// changed under it), not where something it needs is missing.
     static func mayNeedUpdate(_ problem: LauncherProblem) -> Bool {
         [.crossOverChanged, .gameDidNotStart, .noGameMode].contains(problem)
     }
@@ -57,7 +63,7 @@ enum LauncherText {
     /// Sent when the game quits, after a session without Game Mode (SS1).
     static func noGameModeAfterPlay(profile: String) -> Notice {
         Notice(title: "\(profile) had no Game Mode.",
-               body: "macOS didn't turn it on this time. The launcher may need an update.")
+               body: "macOS didn't turn it on this time. \(tryAgain)")
     }
 
     // MARK: - Step 4 (B1)
@@ -80,7 +86,7 @@ enum LauncherText {
             }
             return "Not checked: \(what) Start the game from the launcher to check it."
         case .broken(let problem, let bottle, let date):
-            let tail = mayNeedUpdate(problem) ? " The launcher may need an update." : ""
+            let tail = mayNeedUpdate(problem) ? " \(tryAgain)" : ""
             return "Broken: \(reason(problem, bottle: bottle)) (\(dateText(date))).\(tail)"
         }
     }

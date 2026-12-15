@@ -341,7 +341,7 @@ struct LauncherTextTests {
         #expect(text(.notChecked(crossOverNow: "26.3", macOSNow: "27.3", crossOverChanged: false, macOSChanged: true))
                 == "Not checked: macOS was updated to 27.3 since. Start the game from the launcher to check it.")
         #expect(text(.broken(problem: .noGameMode, bottle: nil, date: day))
-                == "Broken: macOS didn't turn on Game Mode (15 Dec 2026). The launcher may need an update.")
+                == "Broken: macOS didn't turn on Game Mode (15 Dec 2026). Start it once from Steam, then try the launcher again. If it still fails, Sleight may need an update.")
         #expect(text(.broken(problem: .bottleMissing, bottle: "Steam CS", date: day))
                 == "Broken: the bottle “Steam CS” can't be found (15 Dec 2026).")
     }
@@ -352,7 +352,7 @@ struct LauncherTextTests {
         #expect(before.body == "Its Game Mode launcher can't find CrossOver. You can still start it the usual way, without Game Mode.")
         let after = LauncherText.noGameModeAfterPlay(profile: "Counter-Strike 2")
         #expect(after.title == "Counter-Strike 2 had no Game Mode.")
-        #expect(after.body == "macOS didn't turn it on this time. The launcher may need an update.")
+        #expect(after.body == "macOS didn't turn it on this time. Start it once from Steam, then try the launcher again. If it still fails, Sleight may need an update.")
     }
 
     @Test func everyProblemHasWords() {
