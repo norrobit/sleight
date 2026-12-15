@@ -65,3 +65,69 @@ Done when: the mouse wheel is reversed, the trackpad is untouched, and the app s
 - [x] Settings → "Launch at login" on: Sleight appears in System Settings → General → Login Items & Extensions, under "Open at Login".
 - [x] Log out and in: Sleight is running.
 - [x] Off again: removed from Login Items.
+
+---
+
+## Phase 2a — StateGuard, watchdog, pointer acceleration
+
+Done when: the menu toggle changes acceleration live, the System Settings switch agrees, and quitting, killing or crashing Sleight always puts the user's own value back.
+
+**How to tell acceleration apart by feel:** with acceleration **off**, the pointer covers the same distance for the same hand movement at any speed. With it **on**, a slow move covers noticeably less ground and a fast flick noticeably more. Easiest test: move the mouse slowly across the mousepad, then fast across the same distance, and compare how far the pointer went.
+
+Commands (from the repo folder):
+
+```bash
+spikes/accel-toggle/accel-toggle --legacy-read      # live value: 1 = acceleration off, 0 = on
+defaults read -g com.apple.mouse.linear             # saved key: Sleight must never change it
+cat ~/Library/Application\ Support/Sleight/state-journal.json   # present only while Sleight holds a change
+pgrep -lx SleightGuard                              # the watchdog
+```
+
+### Setup
+- [x] Own setting noted: Pointer acceleration **off** (System Settings → Mouse → Advanced… on macOS 27). Every "restored" below means back to off.
+- [x] Debug build launched; one watchdog running.
+
+### 1. Menu toggle and System Settings
+- [x] Menu shows "Pointer Acceleration" under "Reverse Mouse Wheel"; the checkmark matches the System Settings switch.
+- [x] **Hold it.** Click "Pointer Acceleration". Expected: the pointer feels accelerated at once; reopening the menu shows a checkmark. Behind the scenes: live `0`, journal present, saved key still `1`, config `"on"`.
+- [x] **The pane agrees.** Open System Settings → Mouse → Advanced…: the Pointer acceleration switch shows **on**.
+- [x] **Your change wins.** In that pane, switch Pointer acceleration **off**. Expected: the pointer is unaccelerated straight away (that's macOS). Within 5 s Sleight notices and lets go: journal gone, config back to `"system"`. Reopening Sleight's menu shows no checkmark. Close System Settings.
+- [x] **Toggle back from the menu.** Click "Pointer Acceleration" (on, held), then click it again. Expected: unaccelerated again; journal gone; config `"system"`.
+
+### 2. Sleep and reconnect while holding
+- [x] Click "Pointer Acceleration" so it's held on.
+- [x] **Sleep:** close the lid (or Apple menu → Sleep), wait ~10 s, wake. Expected: still accelerated; checkmark still there.
+- [x] **Reconnect:** switch the mouse off with its power switch, wait ~5 s, switch it on, wait for it to reconnect. Expected: still accelerated (a newly connected mouse gets the held value).
+- [x] Click "Pointer Acceleration" again to release. Unaccelerated.
+
+### 3. Stop from Xcode
+- [x] Quit Sleight from its menu. Open `Sleight.xcodeproj` in Xcode, choose Product → Run (⌘R). Sleight's icon comes back.
+- [x] Click "Pointer Acceleration" so it's held on.
+- [x] In Xcode, press Stop (■). Expected: the pointer is unaccelerated within a second (the watchdog restored it). Log: "SleightGuard … exited; restoring".
+- [x] Relaunch Sleight from Xcode or Finder. Expected: it holds acceleration on again (config is still `"on"`). Click the item to release it.
+
+Results (Grimm, 2026-12-15, with Claude's state watcher): all as expected. The outside change was dropped 3 s after the switch flipped. While nothing was held, Grimm also switched acceleration on and off in the pane; Sleight left both alone, and the saved key followed the switch. The hold survived a lid sleep (wake checks logged) and a mouse power cycle. Xcode's Stop: the watchdog restored 13 ms after Sleight died.
+
+### 4. Log out while holding
+- [x] Click "Pointer Acceleration" so it's held on.
+- [x] Apple menu → Log Out. (The Claude app quits too.) Log back in.
+- [x] Expected: the pointer is **unaccelerated** right after login, before Sleight starts, if it starts at login at all. If Sleight starts at login, it then holds acceleration on again, because config is still `"on"`: release it from the menu.
+
+### 5. Decision D: the saved key wins after a log-out (spike)
+Tests the mechanism without Sleight: change the live value only, then log out.
+- [x] Quit Sleight from its menu.
+- [x] Set the live value to on without touching the saved key: `spikes/accel-toggle/accel-toggle --legacy 0`. Pointer accelerated; saved key still `1`.
+- [x] Log out and back in.
+- [x] Expected: unaccelerated; `--legacy-read` says `1`. That confirms a restart or log-out after a crash brings your own setting back by itself.
+- [x] Relaunch Sleight.
+
+Results (Grimm, 2026-12-15): group 4: at log-out Sleight restored acceleration off (10:07:26); at login it started from Login Items with no leftover to restore and logged "Holding … on (system value off)", so the user's setting was in effect at login. Group 5: live set to on with the saved key at off, Sleight quit; after log-out/log-in the live value was `1` (off) and Sleight (config `"system"`) logged no change: the saved key alone brought it back. Decision D verified.
+
+### Scripted (Claude, 2026-12-15)
+- [x] **Quit** via Apple Event (the menu's Quit path) while holding: restored at once; journal gone.
+- [x] **Relaunch** with `"acceleration": "on"` in the config: held again at launch.
+- [x] **`kill <pid>`** (SIGTERM): "Signal 15 received; quitting normally", restored.
+- [x] **Force Quit** (`kill -9`): the watchdog restored 21 ms after Sleight died and removed the journal.
+- [x] **Watchdog killed** (`kill -9 SleightGuard`): a new one started 1 s later ("Watchdog exited (status 9) while Sleight runs; starting a new one").
+- [x] **Both killed** (watchdog, then Sleight): the change stayed held until relaunch; the relaunch restored it first ("Restoring settings an earlier run left changed"), then applied the setting again.
+- Saved key `com.apple.mouse.linear` stayed `1` through every run. Config set back to `"system"` afterwards.

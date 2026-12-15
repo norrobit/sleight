@@ -2,7 +2,7 @@
 
 Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
 
-Status: **Phase 1 closed (15 Dec 2026); Phase 2 next.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
+Status: **Phase 2 in progress: 2a closed (15 Dec 2026), 2b next.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
 
 ---
 
@@ -94,7 +94,8 @@ Config/
 - Hardest part, with the most tuning. Read LinearMouse's smoothed engine first. Known pitfall: smooth scrolling misbehaving in full-screen games, which is why game profiles bypass it.
 
 ### 5.3 PointerController (acceleration)
-- **Mechanism (decided in Phase 0, see docs/decisions.md):** the same path System Settings' "Pointer acceleration" switch uses, so the two never disagree. Read with `IOHIDGetParameter` and apply with `IOHIDSetParameter` (via `NXOpenEventStatus`) on `HIDUseLinearScalingMouseAcceleration` (1 = off, 0 = on), and write the `com.apple.mouse.linear` preference key to match. Public but deprecated API; no private API. Writing the key alone does nothing live; setting the value through the HID event system works live but leaves the switch stale.
+- **Mechanism (decided in Phase 0, see docs/decisions.md):** the same path System Settings' "Pointer acceleration" switch uses, so the two never disagree. Read with `IOHIDGetParameter` and apply with `IOHIDSetParameter` (via `NXOpenEventStatus`) on `HIDUseLinearScalingMouseAcceleration` (1 = off, 0 = on). Public but deprecated API; no private API. Writing the key alone does nothing live; setting the value through the HID event system works live but leaves the switch stale.
+- **Sleight does not write the `com.apple.mouse.linear` preference key** (decision D, 15 Dec 2026): its changes are temporary, so only the live value changes, and a restart after a crash brings back the user's own saved choice.
 - Optional "enforce" mode (ExactMouse-style): re-apply if something turns acceleration back on while a profile wants it off.
 - Before changing anything, record the original value in StateGuard.
 
@@ -113,7 +114,8 @@ Config/
 
 ### 5.6 StateGuard (crash safety, non-negotiable)
 - Every system-wide change (acceleration, Game Mode) is written to a journal file **before** it's applied, with the original value.
-- On normal quit: restore everything. On launch: if the journal has entries and no matching game is running, restore and clear.
+- Restore only if the live value is still what Sleight applied; if someone else changed it, leave it and drop the entry.
+- On normal quit (and SIGTERM/SIGINT/SIGHUP): restore everything. A **watchdog helper** (`SleightGuard`, started by Sleight) restores the moment Sleight dies, crash and Force Quit included. On launch: restore any leftovers, then re-evaluate profiles from scratch.
 - Goal: the user can never be left with acceleration stuck off or Game Mode stuck on.
 
 ### 5.7 Config
@@ -166,6 +168,8 @@ Done when: the mouse wheel is reversed, the trackpad is untouched, and the app s
 **Passed 15 Dec 2026** (macOS 27.2.1, Keychron M6 8K): every item in docs/testing.md → Phase 1, on Grimm's Mac. Not tested: Magic Mouse (none available; it sends continuous events like the trackpad, which passed). Also added during testing: windows come to the front, ⌘W closes them, the permission is named per macOS version.
 
 ### Phase 2 — Profiles, acceleration, Game Mode
+Built in four steps, each with its own test pass (decided 15 Dec 2026): **2a** StateGuard + watchdog + PointerController + menu toggle; **2b** AppWatcher + ProfileEngine + "while in front" profiles; **2c** GameModeController; **2d** the launcher.
+
 - ConfigStore, ProfileEngine, AppWatcher, StateGuard.
 - PointerController (manual toggle in menu + "while in front" profiles, enforce mode).
 - GameModeController ("while running" profiles, reference counting, Xcode detection).

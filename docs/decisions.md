@@ -442,3 +442,52 @@ macOS 27 **renamed** the Accessibility permission to **"Device Control and Data 
 ## 2026-12-15 · Phase 1 closed
 
 Every item in docs/testing.md → Phase 1 passed on Grimm's Mac (macOS 27.2.1, Keychron M6 8K): wheel reversed in several apps at the same feel, trackpad untouched, sleep/wake, kill/stall/revoke recovery, rebuild keeps the permission, quit restores at once, launch at login. The Magic Mouse check was dropped (Grimm has none); its events take the continuous path the trackpad already proved. Phase 2 starts next.
+
+---
+
+## 2026-12-15 · Phase 2 · Plan and decisions for step 2a (Grimm)
+
+**Phase 2 is built in four steps, each with its own manual test pass:** 2a StateGuard + PointerController + menu toggle + restore on quit/kill; 2b AppWatcher + ProfileEngine + "while in front" profiles (acceleration, enforce, scroll pass-through); 2c GameModeController (forced, reference count, Xcode detection), after which Phase 2's "done when" is met; 2d the Game Mode launcher. Why: everything depends on "never leave the system changed", so that is proven first on the simplest setting; the launcher is the riskiest part and the "done when" doesn't need it.
+
+**Architecture (approved):**
+- **StateGuard journal:** `~/Library/Application Support/Sleight/state-journal.json`. One entry per setting: the original value, the value Sleight applied, when, and the PID of the Sleight that wrote it. Written (atomically) **before** the change is applied. The original is recorded once; later changes to the same setting never overwrite it.
+- **Restore only if it's still ours:** before restoring, read the live value. If it still equals what Sleight applied, put the original back. If not, someone else changed it (the user in System Settings), so leave it and drop the entry. The user's own change always wins over a restore.
+- **At launch with leftover entries:** restore everything first, then work out from scratch what should apply. Simpler and easy to show safe; costs a split-second flip if a game is already running.
+- **ProfileEngine** (2b) is a pure function: config + front app + running apps → what should apply. One applier changes only what differs. Precedence: active profile > manual setting > the system's own value.
+- **Xcode detection** (2c) without `xcrun`: on a Mac without developer tools `xcrun` opens an install dialog, which would break hard rule 7. Use `xcode-select -p` and look for the file.
+
+**A. The manual acceleration toggle is a Sleight setting** (A1), like Reverse Mouse Wheel: saved in the config, applied while Sleight runs, restored when Sleight quits. Rejected: session-only (A2); changing the real switch without restoring (A3, breaks hard rule 1).
+
+**B. Menu: "Pointer Acceleration", checkmark = acceleration on** (B1), under Reverse Mouse Wheel. Apple's wording, so the checkmark means the same as the System Settings switch. Rejected: "Disable Pointer Acceleration" (inverted logic vs System Settings). How a profile override shows is decided at the start of 2b.
+
+**C. A watchdog helper restores the moment Sleight dies** (C1), crash and Force Quit included. Hard rule 1 says no exceptions; 2d needs a second executable anyway. Rejected: restore on next launch only (C2), which leaves acceleration (and in 2c Game Mode) changed after a Force Quit until Sleight is opened again. Next-launch restore stays as the second line of defence.
+
+**D. Sleight no longer writes `com.apple.mouse.linear` while it holds a change** (supersedes part of "Verified: `IOHIDSetParameter` is the switch's own path", 2026-12-14). Sleight changes only the live value (`IOHIDSetParameter`). Why: the change is temporary. With the saved key untouched, a restart after a crash puts acceleration back to the user's own choice by itself; writing the key would bring the stale value back at every login. Pending the log-out test below (hard rule 8).
+
+## 2026-12-15 · Phase 2 · Spike: live-only acceleration change (decision D)
+
+`spikes/accel-toggle --legacy 0` (live on, key not written), acceleration had been off (key `1`, live `1`):
+- Live value went to `0`; **`com.apple.mouse.linear` stayed `1`**. Nothing else in the global or `-currentHost` global domains changed (full export diffed): `IOHIDSetParameter` persists nothing by itself.
+- **Opening System Settings' Mouse pane does not undo it** (MouseExtension started; live value read `0` every second for 6 s). So the pane doesn't push the saved key back on open.
+- Restored: live `1`, key `1`. System Settings closed again.
+
+**Log-out test (verified 2026-12-15, see the next entry):** after a log-out/log-in the live value came back from the saved key. Decision D holds.
+
+---
+
+## 2026-12-15 · Phase 2 · Step 2a closed
+
+Every item in docs/testing.md → Phase 2a passed on Grimm's Mac (macOS 27.2.1, Keychron M6 8K).
+
+**Verified:**
+- **Decision D:** with only the live value changed (acceleration on, saved key off) and Sleight quit, a log-out/log-in brought the live value back to the saved key. Sleight doesn't need to write `com.apple.mouse.linear`; a restart after a crash restores the user's own setting by itself.
+- **Every way out restores:** quit (menu / Apple Event), SIGTERM (`kill`), log-out, Force Quit (`kill -9`: the watchdog restored 21 ms after), Xcode's Stop (13 ms). Watchdog killed: replaced within 1 s. Watchdog and Sleight both killed: the relaunch restored first ("earlier run left changed"), then applied the setting again.
+- **The user's change wins:** switching acceleration in System Settings while Sleight held it made Sleight drop its hold within 5 s (3 s in the test) and set its own setting to `"system"`. Changes in the pane while Sleight held nothing were left alone.
+- **The pane agrees with the hold** (it reads the live value), and the saved key stayed untouched through every run except where Grimm flipped the switch himself.
+- A hold survives lid sleep and a mouse power cycle (the value is system-wide, not per device).
+
+**Built:** `Guard/` (journal with `flock` and owner PID, restore-if-still-ours, `PointerAcceleration` live read/write), `Watchdog/` (`SleightGuard` in `Contents/Helpers/`, signed with the app's certificate on copy), `Core/PointerController` + `WatchdogLauncher`, the menu item, SIGTERM/SIGINT/SIGHUP → normal quit, sudden termination disabled while holding. 14 new unit tests (46 in all).
+
+**Noted for later:** the menu item shows greyed out when acceleration can't be read (standard macOS look; built without an explicit decision, Grimm didn't object on review). Two Sleights running at once isn't handled (it wasn't in Phase 1 either: their reversals cancel out); the journal's owner check at least keeps one from undoing the other's changes.
+
+Next: 2b (AppWatcher, ProfileEngine, "while in front" profiles). Before building, decide with Grimm how the menu shows a profile override, and how profiles are made before the Phase 4 editor.

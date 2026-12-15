@@ -3,6 +3,7 @@ import AppKit
 /// The menu bar icon and its menu (decided 2026-12-14):
 ///   [status line, only when something's wrong]
 ///   Reverse Mouse Wheel ✓
+///   Pointer Acceleration ✓   (2a, decision B1: checked = acceleration on, as in System Settings)
 ///   Settings…
 ///   [Debug builds: Kill Tap, Stall Next Scroll]
 ///   Quit Sleight
@@ -47,6 +48,17 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         reverse.state = model.reverseWheel ? .on : .off
         menu.addItem(reverse)
 
+        // Re-read first: the user may have changed it in System Settings since the last look.
+        model.pointer.refresh()
+        let acceleration = item("Pointer Acceleration", #selector(togglePointerAcceleration))
+        if let live = model.pointerAcceleration {
+            acceleration.state = live == .on ? .on : .off
+        } else {
+            // Can't be read on this Mac: shown greyed out, never an error (hard rule 7).
+            acceleration.isEnabled = false
+        }
+        menu.addItem(acceleration)
+
         menu.addItem(.separator())
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
 
@@ -88,6 +100,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     @objc private func toggleReverse() {
         model.reverseWheel.toggle()
+    }
+
+    @objc private func togglePointerAcceleration() {
+        model.togglePointerAcceleration()
     }
 
     @objc private func showSettings() {

@@ -12,6 +12,7 @@ Sleight is a native macOS menu bar utility: reverse the mouse wheel without touc
 
 ## Where things live
 - `App/` menu bar, settings UI · `Core/` all system-level logic (see PLAN.md §5) · `Config/` JSON config store
+- `Guard/` crash-safe state (StateGuard journal, restore, the low-level setters it needs), compiled into both the app and the watchdog · `Watchdog/` the `SleightGuard` helper (embedded in `Contents/Helpers/`)
 - `spikes/` throwaway Phase 0 experiments, never imported by the app
 - `docs/decisions.md` decision log · `THIRD_PARTY_NOTICES.md` credits and licenses
 

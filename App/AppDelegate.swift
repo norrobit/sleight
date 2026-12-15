@@ -7,9 +7,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusMenu: StatusMenuController?
     private var settingsWindow: SettingsWindowController?
     private var onboardingWindow: OnboardingWindowController?
+    private var signalSources: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenu()
+        installQuitSignals()
         let model = AppModel()
         let settingsWindow = SettingsWindowController(model: model)
         let onboardingWindow = OnboardingWindowController(model: model)
@@ -51,6 +53,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainMenu.addItem(windowMenuItem)
 
         NSApp.mainMenu = mainMenu
+    }
+
+    /// Turns the polite "please exit" signals into a normal quit, so the restore in
+    /// `applicationWillTerminate` runs (hard rule 1). By default each of these would end the
+    /// process on the spot:
+    /// - SIGTERM: `kill <pid>`, `killall Sleight`, Activity Monitor's Quit.
+    /// - SIGINT: Ctrl-C when started from a terminal.
+    /// - SIGHUP: that terminal closing.
+    /// SIGKILL (Force Quit, `kill -9`) and crashes can't be caught: the watchdog covers those.
+    private func installQuitSignals() {
+        for number in [SIGTERM, SIGINT, SIGHUP] {
+            signal(number, SIG_IGN)   // stop the default "end now", so the source below gets it
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler {
+                Log.app.notice("Signal \(number) received; quitting normally")
+                MainActor.assumeIsolated { NSApp.terminate(nil) }
+            }
+            source.resume()
+            signalSources.append(source)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
