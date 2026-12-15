@@ -112,7 +112,7 @@ struct ProfileConfigTests {
                           "match": { "executableName": "cs2.exe" },
                           "whileFront": { "pointer": { "acceleration": "off", "enforce": true },
                                           "scroll": { "reverse": true, "smooth": false } },
-                          "whileRunning": { "gameMode": "forceOn" } } ] }
+                          "whileRunning": { "gameMode": true } } ] }
         """)
         let p = try #require(config.profiles.first)
         #expect(config.skippedProfiles == 0)
@@ -121,7 +121,7 @@ struct ProfileConfigTests {
         #expect(p.whileFront.pointer.acceleration == .off)
         #expect(p.whileFront.scroll.reverse == true)
         #expect(p.whileFront.scroll.smooth == false)
-        #expect(p.whileRunning.gameMode == "forceOn")
+        #expect(p.whileRunning.gameMode == true)
     }
 
     @Test func badProfileIsSkippedOthersKept() throws {
@@ -152,7 +152,7 @@ struct ProfileConfigTests {
         let original = try decodeConfig("""
         { "profiles": [ { "match": { "bundleID": "com.example.game" },
                           "whileFront": { "scroll": { "smooth": false } },
-                          "whileRunning": { "gameMode": "forceOn" } } ] }
+                          "whileRunning": { "gameMode": true } } ] }
         """)
         let again = try JSONDecoder().decode(SleightConfig.self, from: JSONEncoder().encode(original))
         #expect(again == original)

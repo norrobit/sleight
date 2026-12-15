@@ -21,8 +21,8 @@ struct FrontApp: Equatable, Sendable {
 /// Watches which app is in front (PLAN §5.5, "while in front" trigger) and reports each change.
 ///
 /// macOS's activation notification is the signal: Phase 0 confirmed it fires for CrossOver games
-/// too (`cs2.exe`), on every switch in and out. Watching which processes *run* (for Game Mode,
-/// which has no reliable launch notification under Wine) comes in step 2c.
+/// too (`cs2.exe`), on every switch in and out. Which apps *run* (for Game Mode) is
+/// RunningAppsWatcher's job.
 @MainActor
 final class AppWatcher {
     private(set) var front: FrontApp?

@@ -21,9 +21,11 @@ struct StateJournal: Codable, Equatable, Sendable {
     /// entries, so a slow watchdog can never undo the changes of a Sleight launched after it.
     var ownerPID: Int32?
     var pointerAcceleration: Hold<Acceleration>?
-    // 2c adds: var gameMode: Hold<GameModePolicy>?
+    /// Game Mode's policy (2c). The original is normally `automatic`, and that is what's put
+    /// back, never "off" (hard rule 2).
+    var gameMode: Hold<GameModePolicy>?
 
-    var isEmpty: Bool { pointerAcceleration == nil }
+    var isEmpty: Bool { pointerAcceleration == nil && gameMode == nil }
 }
 
 /// The journal file and its lock.

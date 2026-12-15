@@ -2,13 +2,15 @@ import AppKit
 import Observation
 
 /// The app's state, shared by the menu and the windows. Owns the config, the tap and its supervisor,
-/// everything that changes system settings (StateGuard, its watchdog, PointerController), and the
-/// watchers that decide which profile applies (front app, config file).
+/// everything that changes system settings (StateGuard, its watchdog, PointerController,
+/// GameModeController), and the watchers that decide which profile applies (front app, running
+/// apps, config file).
 ///
 /// Every change goes through `applyEffective()`: the front app or the config changes, the
 /// ProfileEngine works out what applies, and that is handed to the tap and to StateGuard. So the
 /// copies of a setting can't drift apart: config in memory, file on disk, the tap's snapshot,
-/// and the system's live value.
+/// and the system's live value. Game Mode follows the running apps instead of the front one, so
+/// `applyGameMode()` does the same for it.
 @MainActor
 @Observable
 final class AppModel {
@@ -21,12 +23,14 @@ final class AppModel {
     let supervisor: TapSupervisor
     let launchAtLogin = LaunchAtLogin()
     let pointer: PointerController
+    let gameMode: GameModeController
     @ObservationIgnored private let stateGuard: StateGuard
     @ObservationIgnored private let watchdog: WatchdogLauncher
     // `!` because both call back into this object, and Swift only lets `init` hand out `self`
     // once every other property is set. They're created at the end of `init` and never nil after.
     @ObservationIgnored private var appWatcher: AppWatcher!
     @ObservationIgnored private var configWatcher: ConfigWatcher!
+    @ObservationIgnored private var runningAppsWatcher: RunningAppsWatcher!
     /// Set when the user changes acceleration in System Settings while a non-enforcing profile
     /// holds it: their change wins until they leave that app (decision G1).
     @ObservationIgnored private var userOverrodeProfileAcceleration = false
@@ -42,10 +46,12 @@ final class AppModel {
         stateGuard = StateGuard(file: journal)
         watchdog = WatchdogLauncher(journalURL: journal.url)
         pointer = PointerController(stateGuard: stateGuard)
+        gameMode = GameModeController(stateGuard: stateGuard)
         appWatcher = AppWatcher { [weak self] _ in self?.frontAppChanged() }
         configWatcher = ConfigWatcher(file: store.fileURL) { [weak self] in
             self?.configFileChanged()
         }
+        runningAppsWatcher = RunningAppsWatcher { [weak self] in self?.applyGameMode() }
     }
 
     /// Order matters (hard rule 1):
@@ -59,6 +65,7 @@ final class AppModel {
         appWatcher.start()
         configWatcher.start()
         applyEffective()
+        runningAppsWatcher.start()   // its first report (the apps already running) applies Game Mode
         supervisor.start()
     }
 
@@ -66,6 +73,7 @@ final class AppModel {
     func stop() {
         configWatcher.stop()
         appWatcher.stop()
+        runningAppsWatcher.stop()
         supervisor.stop()
         stateGuard.restoreAll(ifOwner: { $0 == nil || $0 == getpid() })
         watchdog.stop()
@@ -132,6 +140,16 @@ final class AppModel {
         }
     }
 
+    /// Game Mode while a profile's game runs (2c). Called on every running-apps change; the
+    /// controller only acts when the list of games that want it actually changes.
+    private func applyGameMode() {
+        let running = runningAppsWatcher.running
+        gameMode.update(wantedBy: ProfileEngine.gameModeWanted(config, running: running.map(\.app)))
+        // Watch those games' processes, so a crash releases Game Mode at once.
+        let games = running.filter { ProfileEngine.wantsGameMode(config, $0.app) }
+        runningAppsWatcher.watchExit(of: Set(games.map(\.pid)))
+    }
+
     private func frontAppChanged() {
         userOverrodeProfileAcceleration = false
         applyEffective()
@@ -153,6 +171,7 @@ final class AppModel {
         Log.config.notice("Config file changed; reloaded (\(reloaded.profiles.count) profile(s))")
         config = reloaded
         applyEffective()
+        applyGameMode()
     }
 
     /// Saves the manual acceleration setting without re-applying (it's already applied).

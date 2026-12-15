@@ -528,3 +528,56 @@ Every item in docs/testing.md → Phase 2b passed on Grimm's Mac.
 **Noted for later:** config errors are only visible in the log; how (or whether) Settings should show "a profile was skipped" is a decision for Phase 4's editor. `whileRunning.gameMode` is read and kept, and acts from 2c.
 
 Next: 2c (GameModeController: forced Game Mode while a profile's app runs, reference count, Xcode detection). It builds on the Phase 0 `gamepolicyctl` results (top of this file).
+
+---
+
+## 2026-12-15 · Phase 2 · Decisions for step 2c (Grimm)
+
+**H2 · Forced Game Mode shows in the menu bar icon and in the menu.** macOS shows no rocket icon or notification for a forced CrossOver game (Phase 0), so Sleight shows it: a grey line at the top of the menu, "Game Mode On: ‹profile›" (next to the E1 profile line), and a changed menu bar icon while forced, so it's visible without opening the menu. Supersedes the Phase 1 rule "one icon for every state". **Icon while forced: the filled mouse** (`computermouse.fill`, option A, Grimm), outline otherwise; still a template image, so macOS tints it for any menu bar. Rejected: an ink dot badge (B), a red dot (C: colour in the menu bar, and macOS's own camera/mic dots). The mouse is the Phase 1 placeholder; Phase 4's real icon keeps an outline/filled pair. Rejected: menu line only (H1), a greyed "Game Mode" checkmark item (H3).
+
+**I1 · Without Xcode, Game Mode shows as unavailable only where it matters:** while a profile's game wants Game Mode and `gamepolicyctl` can't be found, the menu line reads "Game Mode unavailable: needs Xcode". Nothing otherwise, never a dialog (hard rule 7). Rejected: a permanent Settings line (I2), log only (I3).
+
+**J1 · Restore the moment the last game that wanted it quits** (or crashes). Rejected: a ~10 s grace period (J2).
+
+**No manual "Force Game Mode" menu item** (Grimm): forced mode is only the system-wide half of Game Mode, so a switch for it would promise more than it gives. Game Mode belongs to a game profile, and in 2d enabling it for a profile comes with making that game's launcher (full Game Mode); forced mode is the fallback when the game is started another way. A global "lite gaming mode" (forced Game Mode without a game) was floated and **not adopted**; revisit only if a real need shows up.
+
+**Config key:** `"whileRunning": { "gameMode": true }` (replaces the PLAN's `"forceOn"`): it says what the user wants, Game Mode for this game; how (launcher in 2d, forced as fallback) is Sleight's business.
+
+---
+
+## 2026-12-15 · Phase 2 · Spike: forced Game Mode and seeing a Wine game run (2c, hard rule 8)
+
+**`gamepolicyctl` (macOS 27.2.1, Xcode 27.2):**
+- `game-mode set on|auto` exits **0** (also when already in that state); a bad value exits **64**. Output: "Game mode enablement policy set to …". Status reads in about 9 ms.
+- `com.apple.system.console_mode_changed` reads **1** while forced and 0 after `set auto` (closes the Phase 0 open item; usable by 2d's launcher check without Xcode).
+- **A forced policy survives log-out** (still "forced always on" after logging back in): `gamepolicyd` is a system daemon. Unlike acceleration, macOS does not undo it on its own. So after a power cut (watchdog gone too) only Sleight's restore at the next launch puts it back, normally at the next login via Login Items. Reboot not tested; the journal covers it either way.
+
+**Seeing CS2 run** (`spikes/running-apps/`: KVO on `NSWorkspace.runningApplications`, launch/terminate/activate notifications, a 2 s poll):
+- **KVO on `runningApplications` sees Wine processes at once:** `cs2.exe` added 1.3 s before the poll saw it and before its first activation; removed at the same millisecond as the terminate notification on quit.
+- No launch notification for any `.exe` (as in Phase 0). Terminate does arrive on a normal quit.
+- Steam's helpers (`steamwebhelper.exe`, `explorer.exe`, driver queries) come and go constantly; matching by exact executable name ignores them.
+
+**Decision:** "while running" uses KVO on `runningApplications` (no polling), plus a process-exit watch on each matched game's PID so a crash is caught even if the list updates late (crash not yet tested: in the 2c checklist).
+
+---
+
+## 2026-12-15 · Phase 2 · Step 2c closed — Phase 2's "done when" met
+
+Every item in docs/testing.md → Phase 2c passed on Grimm's Mac.
+
+**Verified:**
+- **Phase 2's "done when":** launching CS2 turns acceleration off and forces Game Mode; ⌘⇥ out brings acceleration back and keeps Game Mode; quitting or Force Quitting the game restores everything at once.
+- **Two games at once:** Game Mode stays forced until the last one quits; the menu line lists every game that wants it.
+- **The user's change wins:** `gamepolicyctl game-mode set auto` while held → Sleight lets go within 5 s and doesn't force it again until that game is restarted.
+- **Every way out restores Game Mode:** game quit, game Force Quit / `kill -9` (process-exit watch), Sleight quit, Sleight `kill -9` (watchdog, 32 ms), log-out (Sleight's normal quit restored it; the watchdog found nothing left). Hard rule 2 has a unit test: the previous policy comes back whatever it was.
+- **Icon (H2, A):** filled while forced, outline otherwise, checked in the real menu bar.
+
+**Built:** `Guard/GameModeTool.swift` (`gamepolicyctl` via `xcode-select -p`, 5 s timeout, strict parsing); StateGuard's rules made generic over a `Slot` (journal entry + read/write) and used by both settings; journal `gameMode` entry, restored by the app, the watchdog and the next launch; `Core/RunningAppsWatcher` (KVO + process-exit watch); `Core/GameModeController`; `ProfileEngine.gameModeWanted`; profile key `whileRunning.gameMode: true`; menu line and icon. 14 new unit tests (78 in all). Spike: `spikes/running-apps/`.
+
+**Noted:**
+- Not checked by hand: I1 ("Game Mode unavailable: needs Xcode") needs Xcode removed; covered by unit tests.
+- After the group 5 log-out, Sleight, eqMac and LuLu all started late or not by themselves; all Login Items alike, so taken as macOS. Watch for it; in 2a's log-out tests Sleight came up from Login Items normally.
+- Copy made during the build, not decided beforehand: "Game Mode unavailable" (tool present but failing); several games joined with ", " in the menu line; VoiceOver label "Sleight, Game Mode on". Shown to Grimm with the build.
+
+Next: 2d, the Game Mode launcher (full Game Mode for CrossOver games, forced mode as the fallback, breakage detection). Before building: how a launcher is created per profile, and how working / unverified / broken is shown (decide with Grimm).
+

@@ -191,3 +191,66 @@ Results (Grimm, 2026-12-15): all as expected. Log: the typo gave "Profile 1 in t
 - [x] Enforce on (default): acceleration switched off behind Sleight's back was set back on within 1 s ("Enforce: … set back to on").
 - [x] `"enforce": false`: the same change was kept; within 5 s "profile lets go until its app leaves the front".
 - Config restored byte for byte afterwards.
+
+---
+
+## Phase 2c — Forced Game Mode while a game runs
+
+Done when (Phase 2): launching CS2 flips acceleration off and forces Game Mode; alt-tabbing restores acceleration but keeps Game Mode; quitting or killing the game restores everything.
+
+Profiles used (in `config.json`):
+
+```json
+"profiles": [
+  { "name": "Counter-Strike 2",
+    "match": { "executableName": "cs2.exe" },
+    "whileFront":   { "pointer": { "acceleration": "off" } },
+    "whileRunning": { "gameMode": true } },
+  { "name": "Calculator test",
+    "match": { "bundleID": "com.apple.calculator" },
+    "whileRunning": { "gameMode": true } }
+]
+```
+
+Check Game Mode's real state with:
+
+```bash
+/Applications/Xcode.app/Contents/Developer/usr/bin/gamepolicyctl game-mode status
+```
+
+"forced always on" = Sleight holds it; "currently automatic" = your normal setting.
+
+### 1. Icon and menu (Calculator test)
+- [x] Open Calculator. Within a second the menu bar mouse turns **filled** (decision H2, option A). Sleight's menu shows a grey "Game Mode On: Calculator test" at the top. Calculator doesn't need to be in front.
+- [x] Quit Calculator: the icon goes back to the outline at once, and the line is gone. `status` says automatic.
+- [x] Force Quit Calculator (⌥⌘⎋) while it holds Game Mode: same result, at once.
+
+### 2. Counter-Strike 2 (Phase 2's "done when")
+Turn "Pointer Acceleration" on in the menu first, so the profile's "off" is something you can feel.
+- [x] Launch CS2 from Steam. Once it's running: icon filled, "Game Mode On: Counter-Strike 2", and in the game the aim is unaccelerated.
+- [x] ⌘⇥ to another app: acceleration back, **Game Mode stays** (icon still filled). Back in: unaccelerated again.
+- [x] Quit CS2: icon outline, `status` automatic, acceleration back to your setting.
+- [x] Launch CS2 again, then Force Quit it (⌥⌘⎋ → cs2.exe): restored at once.
+
+### 3. Two games at once
+- [x] With CS2 running, also open Calculator: the line reads "Game Mode On: Counter-Strike 2, Calculator test". Quit Calculator: still forced, line shows only CS2. Quit CS2: restored.
+
+### 4. Your own change wins
+- [x] With Calculator open (Game Mode forced), run `gamepolicyctl game-mode set auto` (full path as above). Within 5 s the icon goes back to the outline and the line disappears; Sleight doesn't force it again. Quit Calculator and open it again: Sleight forces it again.
+
+### 5. Log-out with Game Mode forced
+- [x] With Calculator open (forced), log out. Log back in, then check `status`: automatic. (Sleight quits normally at log-out and restores first; forced Game Mode would otherwise survive the log-out, see the 2c spike.)
+
+Results (Grimm, 2026-12-15): all as intended. Log: CS2 held Game Mode from launch to quit while acceleration followed the front app; the user's `set auto` was seen within 5 s ("letting go until the game quits"); at log-out Sleight's normal quit restored Game Mode (13:15:43.98, "Restored Game Mode automatic"), and the watchdog found nothing left 3 s later. After logging back in, Sleight, eqMac and LuLu all came up about a minute late or not by themselves (all three alike, so not Sleight's doing); once Sleight was up, Calculator (restored by macOS) was forced and released normally.
+
+### Not checked by hand
+- I1, "Game Mode unavailable: needs Xcode": would need Xcode removed. Covered by unit tests (no tool → nothing changes, nothing journaled) and by the code path that reads the tool's location.
+
+### Scripted (Claude, 2026-12-15, Calculator test profile)
+- [x] Calculator launched in the background: Game Mode forced at once ("Holding Game Mode forcedOn (system value automatic)"); quit: "Restored Game Mode automatic".
+- [x] Calculator `kill -9`: restored at once (process-exit watch / list update).
+- [x] Sleight `kill -9` while forced: the watchdog restored automatic in 32 ms.
+- [x] Sleight relaunched with Calculator running: forced again at launch. Sleight quit with it running: restored.
+- [x] `gamepolicyctl game-mode set auto` while held: within 5 s "Game Mode changed outside Sleight; letting go until the game quits", left on automatic.
+- [x] Menu bar icon captured: outline normally, filled while forced.
+- 78 unit tests pass (14 new: Game Mode in StateGuard, `gamepolicyctl` output, ProfileEngine's Game Mode rule, old `"forceOn"` value skipped).

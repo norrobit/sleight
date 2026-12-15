@@ -5,7 +5,7 @@
 ///       "match": { "executableName": "cs2.exe" },
 ///       "whileFront": { "pointer": { "acceleration": "off", "enforce": true },
 ///                       "scroll":  { "reverse": true, "smooth": false } },
-///       "whileRunning": { "gameMode": "forceOn" } }
+///       "whileRunning": { "gameMode": true } }
 ///
 /// Any setting left out follows the global setting. Reading is strict inside a profile: a wrong
 /// value makes the profile unreadable (it's then skipped, and Sleight stops writing the file),
@@ -89,10 +89,12 @@ struct Profile: Codable, Equatable, Sendable {
         var smooth: Bool?
     }
 
-    /// Settings that apply while the app runs, front or not. Used from step 2c (Game Mode);
-    /// read and kept as written until then.
+    /// Settings that apply while the app runs, front or not (2c).
     struct WhileRunning: Codable, Equatable, Sendable {
-        var gameMode: String?
+        /// Game Mode for this game while it runs. It says *what* the user wants, not how
+        /// (docs/decisions.md 2026-12-15): today Sleight forces Game Mode system-wide; from 2d a
+        /// launcher gives full Game Mode, with forcing as the fallback. nil/false: leave it to macOS.
+        var gameMode: Bool?
     }
 
     // Written out because this type both reads and writes itself; Swift then doesn't generate it.

@@ -2,7 +2,7 @@
 
 Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
 
-Status: **Phase 2 in progress: 2a and 2b closed (15 Dec 2026), 2c next.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
+Status: **Phase 2 in progress: 2a, 2b and 2c closed (15 Dec 2026); Phase 2's "done when" met; 2d (launcher) next.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
 
 ---
 
@@ -109,7 +109,7 @@ Config/
 
 ### 5.5 AppWatcher and triggers
 - **"While in front"** trigger: `NSWorkspace.didActivateApplicationNotification`. Used for acceleration and scroll pass-through.
-- **"While running"** trigger: start from watching `NSWorkspace.runningApplications` plus a ~2 s process poll, because **Wine processes produce no launch notification** (Phase 0). Stop from the terminate notification plus a `DispatchSource` process exit watch on the PID (catches crashes). Used for Game Mode.
+- **"While running"** trigger: KVO on `NSWorkspace.runningApplications`, which sees Wine processes at once although they send **no launch notification** (Phase 0, confirmed in the 2c spike). Stop: the same KVO plus a `DispatchSource` process-exit watch on the PID (catches crashes). Used for Game Mode.
 - **Matching:** by bundle ID, or by executable name/path for bundle-less processes (e.g. `cs2.exe` under CrossOver).
 
 ### 5.6 StateGuard (crash safety, non-negotiable)
@@ -136,7 +136,7 @@ Config/
       "match": { "executableName": "cs2.exe" },
       "whileFront":   { "pointer": { "acceleration": "off", "enforce": true },
                         "scroll":  { "reverse": true, "smooth": false } },
-      "whileRunning": { "gameMode": "forceOn" }
+      "whileRunning": { "gameMode": true }
     }
   ]
 }

@@ -1,8 +1,10 @@
 import AppKit
+import Observation
 
 /// The menu bar icon and its menu (decided 2026-12-14):
 ///   [status line, only when something's wrong]
 ///   [Profile: ‹name›, only while a profile is in control (2b, decision E1)]
+///   [Game Mode On: ‹profiles›, or Game Mode unavailable: needs Xcode (2c, decisions H2, I1)]
 ///   Reverse Mouse Wheel ✓
 ///   Pointer Acceleration ✓   (2a, decision B1: checked = acceleration on, as in System Settings)
 ///   Settings…
@@ -10,7 +12,8 @@ import AppKit
 ///   Quit Sleight
 ///
 /// The menu is rebuilt each time it opens (`menuNeedsUpdate`), so it always shows the current state
-/// without having to observe anything.
+/// without having to observe anything. The icon does observe: it's filled while Game Mode is
+/// on (decision H2, option A), so that shows without opening the menu.
 @MainActor
 final class StatusMenuController: NSObject, NSMenuDelegate {
     private let model: AppModel
@@ -26,12 +29,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
-        // Placeholder icon until the Phase 4 design pass. One icon for every state.
-        // Template image: macOS tints it to match the menu bar (light, dark, tinted).
-        let image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: "Sleight")
-        image?.isTemplate = true
-        statusItem.button?.image = image
-
+        observeIcon()
         menu.delegate = self
         menu.autoenablesItems = false
         statusItem.menu = menu
@@ -40,11 +38,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let status = statusLine()
-        let profile = profileLine()
-        if let status { menu.addItem(status) }
-        if let profile { menu.addItem(profile) }
-        if status != nil || profile != nil { menu.addItem(.separator()) }
+        let topLines = [statusLine(), profileLine(), gameModeLine()].compactMap { $0 }
+        topLines.forEach(menu.addItem)
+        if !topLines.isEmpty { menu.addItem(.separator()) }
 
         // Decision E1: an item the active profile sets is greyed out and shows what's in effect.
         let effective = model.effective
@@ -102,6 +98,39 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         let line = NSMenuItem(title: "Profile: \(name)", action: nil, keyEquivalent: "")
         line.isEnabled = false
         return line
+    }
+
+    /// Game Mode, grey and not clickable, while a game wants it (decisions H2, I1).
+    private func gameModeLine() -> NSMenuItem? {
+        let title: String
+        switch model.gameMode.state {
+        case .idle:
+            return nil
+        case .on(let names):
+            title = "Game Mode On: \(names.joined(separator: ", "))"
+        case .unavailable(_, let needsXcode):
+            title = needsXcode ? "Game Mode unavailable: needs Xcode" : "Game Mode unavailable"
+        }
+        let line = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        line.isEnabled = false
+        return line
+    }
+
+    // MARK: - Icon
+
+    /// Placeholder mouse until the Phase 4 design pass: outline normally, filled while Game Mode
+    /// is on (decision H2, option A). Template image: macOS tints it for any menu bar.
+    private func observeIcon() {
+        let on = withObservationTracking {
+            model.gameMode.isOn
+        } onChange: { [weak self] in
+            // Called just before the change lands; look again once it has.
+            Task { @MainActor in self?.observeIcon() }
+        }
+        let image = NSImage(systemSymbolName: on ? "computermouse.fill" : "computermouse",
+                            accessibilityDescription: on ? "Sleight, Game Mode on" : "Sleight")
+        image?.isTemplate = true
+        statusItem.button?.image = image
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
