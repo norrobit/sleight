@@ -12,9 +12,15 @@
 /// rather than quietly meaning something else.
 struct Profile: Codable, Equatable, Sendable {
     var name: String?
+    /// The profile's on/off switch (decision EE1, 2026-12-15). nil means on; only "off" is saved,
+    /// as `"enabled": false`. An off profile doesn't apply, but still counts as the app's profile
+    /// (one per app), and its launcher keeps working (FF1).
+    var enabled: Bool?
     var match: Match
     var whileFront = WhileFront()
     var whileRunning = WhileRunning()
+
+    var isEnabled: Bool { enabled ?? true }
 
     /// Shown in the menu ("Profile: …").
     var displayName: String {
@@ -91,14 +97,14 @@ struct Profile: Codable, Equatable, Sendable {
 
     /// Settings that apply while the app runs, front or not (2c).
     struct WhileRunning: Codable, Equatable, Sendable {
-        /// Game Mode for this game while it runs. It says *what* the user wants, not how
-        /// (docs/decisions.md 2026-12-15): today Sleight forces Game Mode system-wide; from 2d a
-        /// launcher gives full Game Mode, with forcing as the fallback. nil/false: leave it to macOS.
+        /// Game Mode for this game: it comes from the game's launcher (2e), and only when the game
+        /// is started from it. Sleight never forces Game Mode (decision GG1, 2026-12-15).
+        /// Offered for CrossOver games only (AA3). nil/false: no launcher.
         var gameMode: Bool?
     }
 
     // Written out because this type both reads and writes itself; Swift then doesn't generate it.
-    private enum CodingKeys: String, CodingKey { case name, match, whileFront, whileRunning }
+    private enum CodingKeys: String, CodingKey { case name, enabled, match, whileFront, whileRunning }
 
     init(name: String? = nil, match: Match, whileFront: WhileFront = WhileFront()) {
         self.name = name
@@ -109,6 +115,7 @@ struct Profile: Codable, Equatable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name)
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled)
         match = try c.decode(Match.self, forKey: .match)
         whileFront = try c.decodeIfPresent(WhileFront.self, forKey: .whileFront) ?? WhileFront()
         whileRunning = try c.decodeIfPresent(WhileRunning.self, forKey: .whileRunning) ?? WhileRunning()
@@ -117,6 +124,7 @@ struct Profile: Codable, Equatable, Sendable {
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(name, forKey: .name)
+        if !isEnabled { try c.encode(false, forKey: .enabled) }   // "on" is the default: left out
         try c.encode(match, forKey: .match)
         if whileFront != WhileFront() { try c.encode(whileFront, forKey: .whileFront) }
         if whileRunning != WhileRunning() { try c.encode(whileRunning, forKey: .whileRunning) }

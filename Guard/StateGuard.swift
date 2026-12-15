@@ -97,13 +97,10 @@ final class StateGuard {
     func dropAccelerationIfChangedElsewhere() -> Bool { dropIfChangedElsewhere(accelerationSlot) }
 
     // MARK: - Game Mode
-
-    func holdGameMode(_ wanted: GameModePolicy) -> HoldResult { hold(wanted, gameModeSlot) }
-
-    /// Puts Game Mode back to the policy it had before (normally automatic, hard rule 2).
-    func releaseGameMode() { release(gameModeSlot) }
-
-    func dropGameModeIfChangedElsewhere() -> Bool { dropIfChangedElsewhere(gameModeSlot) }
+    //
+    // Sleight no longer forces Game Mode (decision GG1, 2026-12-15: a game's Game Mode comes from
+    // its launcher). The slot stays so a Game Mode entry left by an older build (2c) is still put
+    // back by `restoreAll`: at quit, by the watchdog, and at the next launch (hard rule 2).
 
     // MARK: - Everything
 

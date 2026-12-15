@@ -2,7 +2,7 @@
 
 Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
 
-Status: **Phase 2 in progress: 2a, 2b and 2c closed (15 Dec 2026); Phase 2's "done when" met; 2d (launcher) next.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
+Status: **Phase 2 in progress: 2a, 2b and 2c closed (15 Dec 2026); 2d (Profiles window, pulled forward from Phase 4) closed (15 Dec 2026); Game Mode is now launcher-only (forcing removed), so Phase 2 ends with 2e (launcher); decisions in docs/decisions.md.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
 
 ---
 
@@ -12,7 +12,7 @@ Status: **Phase 2 in progress: 2a, 2b and 2c closed (15 Dec 2026); Phase 2's "do
 2. **Smooth scrolling for wheel mice.** Turn notched wheel steps into smooth, eased scrolling, with tunable feel. **Requirement (Grimm, 14 Dec 2026):** when smooth scrolling is on, the app's settings let the user set **scrolling speed** and **step** (distance per notch). How these controls look and behave is decided with Grimm before Phase 3's UI is built.
 3. **Per-app profiles that switch automatically.**
    - Pointer acceleration off while a chosen app/game is in front, back on when you leave it.
-   - macOS Game Mode forced on while a chosen game's process is running, restored when it exits.
+   - Full macOS Game Mode for a chosen CrossOver game, through a per-game launcher app (decided 15 Dec 2026; replaces forcing Game Mode system-wide while the game runs, see docs/decisions.md).
    - Per-app scroll: reverse and smoothing each on or off (or following the global setting), so game wheel binds keep working (decided 15 Dec 2026; replaces a single pass-through switch).
 4. **Easy manual control.** One click in the menu bar to toggle acceleration, independent of profiles.
 
@@ -22,6 +22,8 @@ Status: **Phase 2 in progress: 2a, 2b and 2c closed (15 Dec 2026); Phase 2's "do
 - Changing the mouse's polling rate or DPI (hardware-side; done in the mouse's own software).
 - Windows/Linux versions.
 - Mac App Store distribution (impossible: the app needs Accessibility access and can't be sandboxed).
+
+Ideas set aside for later (not planned): docs/future-features.md.
 
 ---
 
@@ -71,7 +73,7 @@ Core/
   Reverser                    flips deltas for wheel events only
   Smoother                    swallows wheel ticks, animates, posts synthetic scrolls
   PointerController           reads/sets pointer acceleration; saves + restores original
-  GameModeController          wraps gamepolicyctl; saves + restores original state
+  Launchers (2e)              per-game Game Mode launcher apps, their checks and state
   AppWatcher                  front-most app changes; process launch/exit (incl. Wine)
   ProfileEngine               resolves the active settings from config + current state
   StateGuard                  crash-safe journal of anything changed system-wide
@@ -99,12 +101,16 @@ Config/
 - Optional "enforce" mode (ExactMouse-style): re-apply if something turns acceleration back on while a profile wants it off.
 - Before changing anything, record the original value in StateGuard.
 
-### 5.4 GameModeController
+### 5.4 Game Mode
+
+**Decided 15 Dec 2026 (docs/decisions.md, "Game Mode = the launcher, nothing else", GG1):** a game's Game Mode comes from its launcher only; started any other way, the game gets only the profile's mouse settings. Sleight no longer forces Game Mode: 2c's forcing was removed, and only its clean-up stays (StateGuard restores a Game Mode entry an older build left, hard rule 2). The bullets below about `gamepolicyctl`, forcing, reference counting and a forced fallback describe 2c and the earlier plan, kept as history.
+
 - Locate `gamepolicyctl` via `xcrun --find gamepolicyctl`. If it's missing, the feature shows as unavailable ("requires Xcode"), not as an error.
 - Before forcing: read and journal the current mode. Force on: `game-mode set on`. Restore: set back to the journaled state (normally `auto`). **Never "off"**, which would block Game Mode for native Mac games. Confirm the exact subcommands with `gamepolicyctl --help` in Phase 0.
 - **Reference count** of running game processes: force on when the first starts, restore when the last exits.
 - **Game Mode launcher (decided 14 Dec 2026, see docs/decisions.md):** for full Game Mode (per-game grants, not just the system-wide half), Sleight can create, per game profile, a small launcher app bundle marked as a game (`LSApplicationCategoryType = games`, `LSSupportsGameMode`). It starts CrossOver's Steam if needed, asks CrossOver for the bottle's environment, then `execve`s Wine's loader on the game exe, so the game runs in the process macOS recognised. Forced Game Mode stays the fallback (game started from Steam, or the launcher fails).
 - **Launcher breakage detection (required):** pre-flight checks in the launcher, a PID hand-off to Sleight, post-launch verification (the PID became the game; Game Mode turned on when front + fullscreen), and a CrossOver/macOS version stamp. Each launcher shows working / unverified / broken (with reason). How this is presented: decide with Grimm in Phase 2.
+- **2d decisions (15 Dec 2026, docs/decisions.md):** made automatically for a Game Mode profile once Sleight has learned the launch details from the game's first normal run (K1, N2), with a setup window that walks the user through it (P2); lives in `~/Applications/Sleight/` as "‹profile› (Game Mode)" with the game's icon (L1, O1); state in the menu while the game runs, plus a notification on every launch while a launcher is broken (M1, Q1, R2); the launcher starts Sleight if it isn't running.
 - If it needs admin rights (Phase 0 finding), decide between a one-time privileged helper (`SMAppService` daemon) or dropping the feature to "manual with prompt".
 
 ### 5.5 AppWatcher and triggers
@@ -168,15 +174,16 @@ Done when: the mouse wheel is reversed, the trackpad is untouched, and the app s
 **Passed 15 Dec 2026** (macOS 27.2.1, Keychron M6 8K): every item in docs/testing.md → Phase 1, on Grimm's Mac. Not tested: Magic Mouse (none available; it sends continuous events like the trackpad, which passed). Also added during testing: windows come to the front, ⌘W closes them, the permission is named per macOS version.
 
 ### Phase 2 — Profiles, acceleration, Game Mode
-Built in four steps, each with its own test pass (decided 15 Dec 2026): **2a** StateGuard + watchdog + PointerController + menu toggle; **2b** AppWatcher + ProfileEngine + "while in front" profiles; **2c** GameModeController; **2d** the launcher.
+Built in five steps, each with its own test pass (decided 15 Dec 2026): **2a** StateGuard + watchdog + PointerController + menu toggle; **2b** AppWatcher + ProfileEngine + "while in front" profiles; **2c** GameModeController; **2d** the Profiles window (list + editor, Game Mode setup steps inside each profile); **2e** the launcher.
 
 - ConfigStore, ProfileEngine, AppWatcher, StateGuard.
 - PointerController (manual toggle in menu + "while in front" profiles, enforce mode).
-- GameModeController ("while running" profiles, reference counting, Xcode detection).
-- Game Mode launcher: create per profile, pre-flight, PID hand-off, verification, version stamp, working/unverified/broken state, forced fallback.
+- ~~GameModeController ("while running" profiles, reference counting, Xcode detection).~~ Built in 2c, removed in 2d (GG1): Game Mode comes from launchers only.
+- Profiles window (2d): list + editor, on/off per profile, Game Mode setup steps.
+- Game Mode launcher (2e): create per profile, pre-flight, PID hand-off, verification, version stamp, working/unverified/broken state, notification when broken; switching Game Mode off deletes it.
 - Per-profile scroll reverse and smooth (smooth is a placeholder until Phase 3).
 
-Done when: launching CS2 flips acceleration off and forces Game Mode; alt-tabbing restores acceleration but keeps Game Mode; quitting or killing the app restores everything.
+Done when: launching CS2 flips acceleration off; alt-tabbing restores acceleration; quitting or killing the app restores everything (met in 2c). And, since 15 Dec 2026: CS2 started from its launcher gets full Game Mode, and a broken launcher is detected and reported (2e).
 
 ### Phase 3 — Smooth scrolling
 - Smoother with display-synced animation and phases.
@@ -186,7 +193,7 @@ Done when: launching CS2 flips acceleration off and forces Game Mode; alt-tabbin
 Done when: it feels at least as good as Mos/LinearMouse in daily use, with no stuck momentum or double scrolling.
 
 ### Phase 4 — Polish and release
-- Settings UI built properly (profiles editor with app picker incl. running processes; scroll tuning).
+- Settings UI built properly (scroll tuning; polish of the Profiles window built in 2d).
 - Quiet Grimm flavour: about page with the eye sigil, in the default Grimm edition (black/white/red house theme; use the grimm-design skill).
 - README (what, why, install, Gatekeeper step, permissions, FAQ incl. the polling-rate tip), `THIRD_PARTY_NOTICES.md`, signed release build, GitHub release.
 

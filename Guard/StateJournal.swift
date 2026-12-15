@@ -21,8 +21,9 @@ struct StateJournal: Codable, Equatable, Sendable {
     /// entries, so a slow watchdog can never undo the changes of a Sleight launched after it.
     var ownerPID: Int32?
     var pointerAcceleration: Hold<Acceleration>?
-    /// Game Mode's policy (2c). The original is normally `automatic`, and that is what's put
-    /// back, never "off" (hard rule 2).
+    /// Game Mode's policy, as forced by a 2c build. Current builds never write it (decision GG1)
+    /// but still restore it if one is left over: back to the original, normally `automatic`,
+    /// never "off" (hard rule 2).
     var gameMode: Hold<GameModePolicy>?
 
     var isEmpty: Bool { pointerAcceleration == nil && gameMode == nil }

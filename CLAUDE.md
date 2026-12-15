@@ -1,6 +1,6 @@
 # CLAUDE.md — Sleight
 
-Sleight is a native macOS menu bar utility: reverse the mouse wheel without touching the trackpad, smooth scrolling for wheel mice, and per-app profiles that switch pointer acceleration and force Game Mode for games (incl. CrossOver/Wine games). Part of the Grimm Workshop. GPL-3.0.
+Sleight is a native macOS menu bar utility: reverse the mouse wheel without touching the trackpad, smooth scrolling for wheel mice, and per-app profiles that switch pointer acceleration, and Game Mode for CrossOver/Wine games through per-game launchers. Part of the Grimm Workshop. GPL-3.0.
 
 **Read `PLAN.md` before any work.** It holds the research, architecture and phases. Decisions made during the build go in `docs/decisions.md`. That file plus PLAN.md are the record; update them, don't let chat be the only place a decision lives.
 

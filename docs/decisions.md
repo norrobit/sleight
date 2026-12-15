@@ -581,3 +581,111 @@ Every item in docs/testing.md → Phase 2c passed on Grimm's Mac.
 
 Next: 2d, the Game Mode launcher (full Game Mode for CrossOver games, forced mode as the fallback, breakage detection). Before building: how a launcher is created per profile, and how working / unverified / broken is shown (decide with Grimm).
 
+
+---
+
+## 2026-12-15 · Phase 2 · Decisions for step 2d (Grimm)
+
+Context checked on Grimm's Mac before deciding: CrossOver 26.3, macOS 27.2.1; bottles "Steam CS" (CS2, app 730), "Steam-3", "Alan Wake" (GOG) and "Dark Souls III" (not Steam), so a launcher can't assume Steam. CrossOver keeps its own per-program shortcut apps in `~/Applications/CrossOver/<folder>/` (e.g. `Steam/Counter-Strike 2.app`, which opens `steam://rungameid/730` through a `.url`).
+
+**K1 · A launcher is made automatically** when a profile has `"whileRunning": { "gameMode": true }` and Sleight knows the game's launch details (N2). Sleight rewrites it when those details change, and moves it to the Trash when `gameMode` goes off or the profile is removed. Rejected: a menu action (K2: an extra step, and menu UI Phase 4 redoes), a separate `"launcher": true` flag (K3: splits what Grimm decided belongs together). **Amended by Grimm:** Sleight must tell the user the steps to get there (e.g. "start the game once the normal way so Sleight can learn it"). How: options P, open.
+
+**L1 · Launchers live in `~/Applications/Sleight/`**, beside CrossOver's own folder: Spotlight and Launchpad find them, they can go in the Dock. **Name: "‹profile name› (Game Mode)"**, e.g. "Counter-Strike 2 (Game Mode)", so Spotlight tells it apart from CrossOver's own "Counter-Strike 2" shortcut. Rejected: `/Applications/Sleight/` (all users), Application Support (Spotlight can't see it); names "‹game›" (two identical results) and "‹game› · Sleight" (says who, not what's different).
+
+**M1 · The launcher's state shows in the menu while the game runs** (as I1: only where it matters): the Game Mode line says which kind is in effect (full, or system-wide as the fallback) and the reason when the launcher is broken. The full record (state, last verified date, CrossOver and macOS versions) goes in a status file and the log. Rejected: an always-present "Game Launchers" submenu (M2), a Settings section (M3: Phase 4 rebuilds it). **Amended by Grimm:** a broken launcher also posts a notification, so nobody plays on with it broken because they didn't open the menu. When and how often: options Q, open. Menu wording: decided after P and Q.
+
+**N2 · Sleight learns the launch details from the game's first normal run** (Steam's Play button or CrossOver's shortcut): from the running process it reads `WINEPREFIX` (the bottle), the Windows exe path, the arguments (incl. Steam launch options; CS2: `-steam -nojoy -novid -high`) and `SteamAppId`, and writes them into a `launcher` block in the profile, where they can be read and corrected by hand. Works for non-Steam games too. Cost: the first session gets forced (system-wide) Game Mode only. Needs a spike first (reading another process's environment). Rejected: working them out from Steam's files and a search of the bottles (N1: undocumented formats, 72 GB to search, nothing for non-Steam games), typing them by hand only (N3: doubled backslashes in JSON).
+
+**O1 · The launcher wears the game's own icon**, copied from CrossOver's shortcut app for that game when there is one; otherwise the plain default app icon. Rejected: always the default icon (O2), Sleight's icon (O3: every game alike in the Dock).
+
+**Architecture (approved):**
+1. The launcher is a new small target embedded in `Contents/Helpers` (like SleightGuard). Per game, Sleight copies it into a bundle, writes the game's launch details into the bundle's `Info.plist` and signs it ad hoc. Details live in the bundle so it works when Sleight isn't running or config.json is mid-edit.
+2. Bundle ID comes from the match (`…launcher.cs2-exe`), not the profile name, so renaming a profile doesn't make macOS see a new game.
+3. Hand-off: the launcher writes a small status file (PID, method, pre-flight result) and posts a distributed notification so a running Sleight reacts at once; the file covers a Sleight that starts later.
+4. Sleight doesn't force Game Mode while a launcher-started game is being verified: forcing sets the `console_mode_changed` signal itself and would make the check meaningless. On a failed check it forces for the rest of that session and marks the launcher broken.
+5. A failed pre-flight starts the game through CrossOver's normal path, with no dialog from the launcher (hard rule 7).
+6. Unit tests for the pure parts: state (working / unverified / broken) from version stamps and check results, ID naming, Info.plist generation, Windows path ↔ bottle path.
+
+**Spikes before Core code (hard rule 8):** (1) what NSWorkspace reports for the launcher's process after it execs into the game (launcher bundle or `cs2.exe`; if the bundle, today's executable-name matching misses it, incl. acceleration and scroll); (2) reading a Wine game's arguments and environment from Sleight (N2); (3) telling "front and fullscreen" without Screen Recording permission; (4) the launcher with Steam not yet running; (5) a bundle Sleight writes and signs ad hoc opens without a Gatekeeper prompt.
+
+**P2 · Setup steps show in a window, like the Accessibility onboarding (Grimm).** When Sleight finds a Game Mode profile without a launcher, a small window lists the steps and ticks each off live. Rejected: notifications per step plus a menu line (P1), a menu line only (P3: easy to miss). Its behaviour and copy are agreed before it's built.
+
+**Q1 · A broken launcher posts a notification as soon as it's found:** a failed pre-flight at once, a failed in-game check about 10 s after the game goes fullscreen, as a banner over the game. Rejected: holding in-game failures until the game leaves the front (Q2: a whole session could pass unnoticed).
+
+**R2 · Every launch while it's broken** gets that notification (Grimm). Rejected: once per breakage (R1).
+
+**Notification permission is asked as part of a game profile's setup** (a step in the P2 window), not during first-launch onboarding. If it's refused, problems show in the menu only and Sleight doesn't ask again.
+
+**The launcher starts Sleight if it isn't running** (Grimm), so the check and the notification always happen. Sleight usually runs all the time anyway (Login Items).
+
+Still to confirm in the spikes: whether banners show over a fullscreen game in Game Mode (Phase 0 saw Apple's own Game Mode notification withdrawn before it showed).
+
+**Profiles window, pulled forward from Phase 4 (Grimm, supersedes P2's separate window and F1).** Sleight's menu gets **"Profiles…"** next to "Settings…". It opens one window listing every profile, where profiles are created and edited; creating a profile opens its editor in the same window. A profile's editor holds all its settings, including Game Mode, and the Game Mode setup steps live there with which are done and which aren't (numbered, with a grey status line each: U1). **No separate setup window pops up.** This replaces the setup-window details proposed earlier (S1 "Finish Game Mode Setup…" menu item, T1 one game at a time): the steps are simply part of each profile. F1 (profiles written by hand until Phase 4) no longer holds; the editor's layout and controls are decided with Grimm before building.
+
+**Profiles window decisions (Grimm):**
+- **V1 · Split:** 2d = the Profiles window (list, editor, every existing setting incl. the Game Mode switch, working with forced Game Mode as in 2c; the setup steps can't progress yet). 2e = the launcher, which brings the steps to life. Each has its own test pass. Phase 4 keeps scroll tuning, the icon and polish. Rejected: one large 2d (V2).
+- **W1 · List on the left, editor on the right** (like Mail's accounts), + and − under the list; a new profile appears in the list with its editor open. Rejected: list that becomes the editor (W2), editor as a sheet (W3: modal).
+- **X1 · Choosing the app:** a menu of running apps (CrossOver games by exe name, e.g. `cs2.exe`), plus "Choose…" (an app in Applications) and "Type an exe name…". Rejected: running apps only (X2), typing a bundle ID or exe name (X3).
+- **Y1 · Changes apply as they're made**, like Settings. Rejected: Save/Cancel per profile (Y2).
+- **Z1 · A pop-up per setting:** "Same as Sleight" / On / Off; "Enforce" shows only when acceleration is set. Rejected: override checkbox + switch (Z2), segmented Default | On | Off (Z3).
+- **Smaller calls (agreed):** one profile per app (apps that have one are greyed out in the menu), so list order never matters; delete with − or the Delete key after a confirmation that names the profile and says its launcher goes to the Trash; the name starts as the app's name and can be changed; hand-editing config.json keeps working and the window follows each save; a profile that can't be read shows greyed out in the list with a note to fix it in the file; the window comes to the front and ⌘W closes it.
+- **Open:** what the Game Mode switch means for a native Mac app (options AA).
+
+**AA3 · Game Mode is only offered for CrossOver games, for now (Grimm).** The Game Mode switch and its setup steps appear only in a CrossOver game's profile. Native Mac apps get no Game Mode switch in the editor. Why: a native app marked as a game already gets full Game Mode from macOS, and for unmarked native apps (ports missing the key, emulators) only the system-wide half (forced) is possible. Rejected for now: forced for every native app (AA1), switch only for unmarked native apps with a note for marked ones (AA2). Kept as a possible future feature in docs/future-features.md.
+
+**Profiles window, after the mockup (Grimm):** sidebar list (full height, like System Settings), not the bordered list. Rows: the app's icon, the name, and a grey line ("cs2.exe · CrossOver", or "App"); a profile that can't be read shows greyed with a warning sign and "Can't be read. Fix it in config.json." The App row is read-only: the app is chosen once, when the profile is made. Section titles "While in front" and "While running". Wording as in the mockup: "Enforce" / "Puts it back if anything changes it while the game is in front."; the steps "Allow notifications", "Start ‹game› once the usual way, from Steam or CrossOver.", "Launcher ready: ‹game› (Game Mode)" + "You can drag it to the Dock." + Show in Finder, "Start the game from the launcher."; statuses "Allowed.", "Learned.", "Waiting…".
+
+**Step colours (Grimm: add colour so done and not done are easy to tell apart; no mockup needed, implement directly).** A done step's number and status line are green; a step still waiting stays grey; a problem (a broken launcher, from 2e) is red. macOS's own green and red (system colours), so they follow light/dark mode and accessibility settings. The step's title stays in the normal text colour, so the colour marks the state without making the list loud.
+
+---
+
+## 2026-12-15 · Phase 2 · Step 2d built (Profiles window), awaiting Grimm's test pass
+
+**Built:** `Config/JSONValue.swift`, `Config/ProfileList.swift` (entries that keep unreadable profiles, row IDs, add/update/remove, one profile per app, the CrossOver-game rule, `SettingChoice`), `ConfigStore.readOnlyReason`; `AppModel` profile editing; `App/ProfilesWindowController`, `ProfilesView`, `ProfileEditorView` (with the Game Mode steps), `AppPicking` (+ menu, icons, exe-name dialog), `NotificationPermission`; menu item "Profiles…". 13 new unit tests (91 in all).
+
+**Changed rule (from 2b):** a profile that can't be read no longer stops Sleight writing the file. It doesn't apply, but it's kept exactly as written and saved back in its place, so the editor can save everything else. The file is still never written while it's from a newer Sleight or can't be read at all.
+
+**Made during the build, not decided beforehand (for Grimm to confirm or change):**
+- Wording: "No Profiles" / "Add one with +."; "No Profile Selected"; "Not used: another profile for this app comes first."; the unreadable profile's editor ("This profile can't be read." / "Fix it in config.json: ‹reason›." / "Sleight keeps it as written until then."), where the reason is the technical one from the log; "config.json is from a newer version of Sleight. Profiles can't be changed here." and "config.json can't be read right now. Changes are paused until it's fixed."; the exe-name dialog ("Type an exe name" / "The Windows program's file name, as CrossOver runs it." / Add Profile, Cancel, placeholder `cs2.exe`); tooltips "Add a profile", "Delete the selected profile"; step 1 "Not allowed yet." + "Allow Notifications"; steps 2–4 while waiting: "Waiting for the game…", "Launcher: ‹name› (Game Mode)" / "Made after step 2.", "Waiting…".
+- A new Windows game's name drops ".exe" ("cs2"); a native app's is its own name.
+- A Windows game's row shows its running process's icon while it runs, else the plain app icon (2e brings the game's own, O1).
+- Denied notifications: step 1 grey, not green (it counts as finished, but isn't done).
+- The window is resizable (760 × 720 to start, remembers its size and place); Settings stays fixed.
+
+**Amends K1 (Grimm, 2026-12-15): turning Game Mode off asks about the launcher.** Switching a profile's Game Mode off no longer moves its launcher to the Trash by itself: a dialog asks whether to delete the launcher too. If it's kept, Sleight must show that it still exists and offer an easy way to remove it completely. How it's shown, what a kept launcher does when opened, and what deleting a whole profile does with its launcher: options (BB–DD), decided before 2e is built. Nothing to build in 2d (no launcher exists yet).
+
+**Game Mode = the launcher, nothing else (Grimm, 2026-12-15; supersedes the forced fallback and the BB–DD options above).**
+- A profile's Game Mode *is* its launcher. Started from the launcher, the game gets full Game Mode from macOS. Started any other way (Steam's Play button), Sleight applies only the profile's mouse settings: **no forced, system-wide Game Mode any more**, as a fallback or otherwise. This reverses "Game Mode = launcher with forced fallback" (2026-12-14) and makes 2c's forcing unused.
+- Switching Game Mode off for a game warns that its launcher will be deleted, and deletes it (to the Trash). No "keep" option: a launcher without Game Mode has no reason to exist.
+- **Profiles get an on/off switch**, so a profile can be kept but not applied.
+- Open, decided before building: where the on/off switch lives and what "off" does to a launcher (EE, FF); what happens to 2c's forcing code (GG); what the menu bar icon and Game Mode menu line show now (HH).
+
+**EE1 · A profile's on/off switch sits at the top of its editor;** an off profile's sidebar row is dimmed with "Off" in its grey line. Saved as `"enabled": false` (left out while on). Rejected: a checkbox on each row (EE2: easy to hit by accident), both (EE3).
+
+**FF1 · Turning a profile off keeps its launcher, which still works:** off means Sleight stops applying the profile's settings; macOS still gives the launcher Game Mode (it's marked as a game). Rejected: off deletes the launcher (FF2: setup redone each time). **Grimm: what "off" does must be made more obvious** — how: options FF-a/b/c, open.
+
+**GG1 · 2c's forcing is removed, its clean-up kept:** GameModeController, holding Game Mode in StateGuard, the "Game Mode On / unavailable: needs Xcode" lines go. StateGuard, the watchdog and the next launch keep restoring a Game Mode entry an older build left in the journal (hard rule 2), using the `gamepolicyctl` wrapper for that alone. The forcing code stays in git (4947e71) for the native-apps future feature. Rejected: keep it unused (GG2).
+
+**HH2 · The menu bar mouse is filled while a launcher-started game has Game Mode on** (checked with `console_mode_changed` = 1 and the launcher's game running), plus a menu line while such a game runs (wording later). Built in 2e; in 2d the icon stays outline. Rejected: outline always (HH1).
+
+**FF-a + FF-b · What "off" does is spelled out (Grimm).** Under the profile's on/off switch, a caption that follows it: on, "Sleight applies these settings while the app is in front."; off, "Off: Sleight doesn't apply these settings."; off for a game with a launcher, "Off: Sleight doesn't apply these settings. The launcher still starts ‹game› with Game Mode." The sidebar's grey line reads "Off", or "Off · launcher still works" for a game with a launcher. Rejected: a dialog on turning off (FF-c). CLAUDE.md's first line now says Game Mode comes through per-game launchers (Grimm's OK); hard rule 2 stays, for clean-up of older builds' forcing.
+
+**2d reworked for the above (2026-12-15):** forcing removed (GameModeController deleted; StateGuard's Game Mode hold/release/drop removed, its restore kept; the "Game Mode On" and "needs Xcode" menu lines and the filled icon gone until HH2 in 2e); profiles have `enabled` (only `false` is saved; an off profile doesn't apply but still counts for one-per-app); the editor starts with the on/off switch and its caption, an off row reads "Off". 87 unit tests pass. **Made during the build:** the switch's label, "Use this profile".
+
+**After the 2d test pass (Grimm, 2026-12-15):**
+- **KK1 · An empty name falls back to the app's own name** ("TextEdit"; for a Windows game, the exe name without ".exe"), shown in the field and saved. Found in testing: an empty name left the field blank and named the profile after its bundle ID. Rejected: bringing back the old name (KK2).
+- **LL1 · Say where config.json is broken:** the window's read-only note gives the line ("config.json can't be read right now (around line 34). Changes are paused until it's fixed.") and the log adds macOS's own reason ("Unexpected character … around line 34, column 5."). Found in testing: a missing comma paused everything with no hint where. Rejected: log only (LL2).
+- **JJ · The + window shows, per app:** icon and name; kind ("App" / "Windows game (CrossOver)"); what the profile will match (bundle ID or exe name); whether it's running; for a game, that it can get Game Mode through a launcher; apps that already have a profile stay listed, greyed, "Has a profile", and clicking one goes to it.
+- **II1, amended:** a list with search, details for the selected app and **Add Profile** as the confirmation, with "Choose from Applications…" and "Type an exe name…" leading to the same details. Grimm: it should come up *upwards*, as there isn't much room below. A standard sheet always drops down from the title bar, so how it opens is to confirm (options II1-a/b).
+- **II1-a · The + window is a popover that opens upward from the + button** (Grimm, 2026-12-15): native NSPopover, arrow at +; list with search, details, Add Profile as the confirmation; clicking outside or Esc cancels; with Reduce Motion, macOS fades it in. Rejected: a sheet dropping from the title bar (II1-b), a custom slide-up panel (II1-c). The layout inside goes to Grimm as a mockup first.
+- **MM · + popover layout B: list beside details** (Grimm, 2026-12-15), about 640 pt wide: search and the running apps on the left, the selected app's details on the right, "Choose from Applications…" and "Type an exe name…" as links bottom-left, Cancel / Add Profile bottom-right. The "Running" line shows only for an app picked with "Choose from Applications…" (everything in the list is running). Rejected: list above details (A). Copy as shown in the mockup: "Add a profile", "Running now", "Matches", "Running", "Can get Game Mode through a launcher. You set it up in the profile."
+- **NN1 · Nothing selected when the popover opens:** the details side says "Pick an app on the left." and Add Profile is disabled until one is picked. Rejected: preselect the first app without a profile (NN2).
+- **OO1 · "Type an exe name…" shows a text field on the details side** ("Exe name", placeholder "cs2.exe"); the details below fill in as you type, and the list selection clears. Rejected: the old separate dialog (OO2).
+- **PP1 · "Choose from Applications…" shows the picked app on the details side** with Running Yes/No; the list selection clears; the file picker is a sheet on the Profiles window and the popover stays open behind it; cancelling returns to the popover as it was. Rejected: adding it to the list (PP2).
+- **QQ1 · Search filters by name, bundle ID and exe name;** with no match the list says "No running app matches." Rejected: name only (QQ2).
+(All four Grimm, 2026-12-15.)
+
+**+ popover built (2026-12-15):** `App/AddProfilePopover.swift`, an AppKit NSPopover (so it can stay open behind the file picker) with the SwiftUI content of layout B; the old + menu and the "Type an exe name" dialog are removed. Search and the kind/match labels are in `Config/ProfileList.swift` with unit tests; 94 tests pass. **Made during the build:** an app picked with "Choose…" or typed that already has a profile shows "Has a profile." with Add Profile greyed out (a listed one goes to its profile, per JJ); the Running line says "Yes" / "No". Reduce Motion check dropped (Grimm: irrelevant).
+- **RR1 · "Choose from Applications…" and "Type an exe name…" are plain buttons in the bottom row**, left of Cancel / Add Profile (Grimm, 2026-12-15, after the retest: as links they looked bad and unintuitive). Rejected: full-width buttons under the list (RR2), one "Other App" pop-up button (RR3).
+
+**Step 2d closed (Grimm, 2026-12-15):** the checklist in docs/testing.md passed; RR1 accepted from the screenshot. Next: 2e, the launcher.

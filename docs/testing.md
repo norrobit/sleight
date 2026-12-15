@@ -254,3 +254,66 @@ Results (Grimm, 2026-12-15): all as intended. Log: CS2 held Game Mode from launc
 - [x] `gamepolicyctl game-mode set auto` while held: within 5 s "Game Mode changed outside Sleight; letting go until the game quits", left on automatic.
 - [x] Menu bar icon captured: outline normally, filled while forced.
 - 78 unit tests pass (14 new: Game Mode in StateGuard, `gamepolicyctl` output, ProfileEngine's Game Mode rule, old `"forceOn"` value skipped).
+
+---
+
+## Phase 2d — The Profiles window
+
+Done when: profiles are made, edited, switched off and deleted in the Profiles window and apply at once; hand-editing config.json still works and the window follows it; a profile that can't be read is kept as written; a CrossOver game's profile shows Game Mode and its steps (step 1 works; steps 2–4 wait for 2e); Sleight no longer forces Game Mode.
+
+### Setup
+- Back up your config first: `cp ~/Library/Application\ Support/Sleight/config.json ~/Desktop/config-before-2d.json`
+- Quit Sleight, build (`xcodebuild -scheme Sleight -configuration Debug build`), open the new build. Signed with Sleight Dev, so the permission should carry over.
+
+### 1. Opening
+- [x] The menu shows **Profiles…** above Settings…. It opens a window in front of the current app; ⌘W closes it; reopening puts it back where it was.
+- [x] With no profiles: "No Profiles" / "Add one with +."
+
+### 2. Adding: the + popover (decisions II1-a, JJ, MM, NN1, OO1, PP1, QQ1; retest, replaces the + menu that passed on the first pass)
+- [x] With TextEdit open, click **+**: a popover opens **upward** from +, arrow at +, titled "Add a profile". Left: Search (focused) and "Running now" with icons, by name, without Sleight. Right: "Pick an app on the left."; Add Profile greyed out.
+- [x] Click TextEdit: the right side shows its icon, "TextEdit", "App", "Matches com.apple.TextEdit", and no Running line. **Add Profile** (or Return): the popover closes, a row "TextEdit · App" appears, selected. `config.json` gets a profile matched by bundle ID only.
+- [x] **+** again: TextEdit is greyed out with "Has a profile"; clicking it closes the popover and selects TextEdit's profile.
+- [x] Search: "text" finds TextEdit; "com.apple" finds the Apple apps; "zzz" shows "No running app matches."
+- [x] **Choose from Applications…**: the file picker opens as a sheet on the Profiles window, in Applications, with the popover still there behind it. Cancel: back to the popover as it was. Pick Calculator (not running): the right side shows Calculator, "Matches com.apple.calculator", "Running No". Add Profile adds it. Choose TextEdit: "Has a profile." and Add Profile stays greyed out.
+- [x] **Type an exe name…**: an "Exe name" field appears on the right, focused; the list selection clears. Type `Gloomwood.exe`: "Windows game (CrossOver)", "Matches Gloomwood.exe", "Can get Game Mode through a launcher. You set it up in the profile." Add Profile: a row "Gloomwood · Gloomwood.exe · CrossOver". Empty field: Add Profile greyed out. `cs2.exe` once CS2 has a profile: "Has a profile."
+- [x] Cancel, Esc, or a click outside closes the popover without adding anything.
+- ✗ (Grimm) "Choose from Applications…" and "Type an exe name…" as links look bad and unintuitive.
+- [x] (RR1) They are now plain buttons in the bottom row, left of Cancel / Add Profile. Grimm accepted it from the screenshot, no retest (2026-12-15).
+
+### 3. Edits apply at once (decision Y1)
+- [x] TextEdit's Reverse mouse wheel → Off; bring TextEdit to the front: the wheel isn't reversed; the menu shows "Profile: TextEdit" with Reverse greyed out. Back to "Same as Sleight": it follows Sleight's own setting again.
+- [x] Pointer acceleration → Off: **Enforce** appears, on. With TextEdit in front, turn acceleration on in System Settings: back off within 1 s. Enforce off: your change wins.
+- [x] Rename: type, press Return (or click elsewhere): the row and the menu line follow. Empty name (KK1, retested): the field fills with the app's own name ("TextEdit"; a Windows game: "cs2") and that's saved. (First pass: it stayed empty and the profile was named `com.apple.TextEdit`.)
+- [x] Smooth scrolling is greyed out with "Not built yet."; a native app's profile has no "While running" section (AA3).
+
+### 4. Profile on/off (decisions EE1, FF-a, FF-b)
+- [x] Each profile's editor starts with **Use this profile**, on, with "Sleight applies these settings while the app is in front."
+- [x] Turn TextEdit's profile off: the caption reads "Off: Sleight doesn't apply these settings."; the row dims and its grey line reads "Off"; `config.json` gets `"enabled": false`. With TextEdit in front, the menu has no "Profile:" line and its settings don't apply. On again: they apply at once, and the key is gone from the file.
+- [x] An off profile still counts as the app's profile: in **+**, TextEdit stays greyed out.
+
+### 5. Game Mode and its steps (CS2 profile)
+- [x] Game Mode on: steps 1–4 appear; `config.json` gets `"whileRunning": { "gameMode": true }`. Off: the steps go, and the key is removed. (No warning yet: there's no launcher to delete until 2e.)
+- [x] Step 1 reads "Not allowed yet." with **Allow Notifications**; clicking it shows macOS's prompt. Allow: the step turns **green**, "Allowed."
+- [x] Turn Sleight's notifications off in System Settings, switch back to Sleight: step 1 is grey, "Not allowed. Problems will show in Sleight's menu only."
+- [x] Steps 2–4 stay grey ("Waiting for the game…", "Made after step 2.", "Waiting…"): the launcher is 2e.
+- [x] **No more forcing (GG1):** with Game Mode on, launch CS2 from Steam. The menu bar mouse stays an outline, there's no "Game Mode On" line, and `gamepolicyctl game-mode status` (full path in 2c above) says automatic. The profile's mouse settings still apply.
+
+### 6. Deleting
+- [x] Select a profile, **−**: "Delete the profile “TextEdit”?". Cancel keeps it. Delete removes it from the list and the file; with TextEdit in front, its settings let go at once. The Delete key does the same.
+
+### 7. Hand-editing still works, and the window follows
+- [x] With the window open, rename a profile in `config.json` and save: the list follows within a second, the selection stays.
+- [x] Add a profile with a typo (`"acceleration": "Off"`): a greyed row "Profile N · Can't be read. Fix it in config.json."; selected, it shows the reason. Change another profile in the window: it saves, and the typo profile is still in the file exactly as written. Delete the typo row from the window: gone from the file.
+- [x] Add a second profile for an app that already has one: its row is greyed, "Not used: another profile for this app comes first." (First try was missing a comma between the two profiles, so the whole file couldn't be read and Sleight paused, correctly; with the comma it worked as intended. That led to LL1.)
+- [x] Save `config.json` half-written (delete a closing brace): the editor says "config.json can't be read right now. Changes are paused until it's fixed." and nothing can be changed. Fix it: editable again.
+- [x] (LL1, retested) Leave out a comma between two profiles: the note adds "(around line N)", the line of the problem, and the log line gives macOS's reason ("Unexpected character … around line N, column M.").
+
+### 8. Light and dark
+- [x] Switch the appearance with the window open: it follows; the green step and grey lines read well in both.
+
+**2d closed (Grimm, 2026-12-15).** Results: everything passed except the empty-name case in 3. Section 7: all passed (the duplicate-profile item after adding the missing comma). Log 15:01: the typo profile was read as unreadable and kept ("Profile 2 … can't be read … kept as written"); the broken save at 15:02 was left alone ("keeping the last good settings and not writing"). Grimm also asked for the + menu to become a window with more details and a confirmation (decision pending).
+Log (14:48–14:57): profiles applied and released on every switch to and from TextEdit and cs2; acceleration held and restored each time ("Holding pointer acceleration off (system value on)" → "Restored … on" for TextEdit; on/off for cs2); the empty-name case shows as "Profile now: com.apple.TextEdit"; **no Game Mode lines at all while cs2 ran, so nothing was forced (GG1 confirmed)**. Not in the log: an Enforce put-back ("Enforce: pointer acceleration was changed…") or "changed outside Sleight", so the Enforce item in 3 isn't confirmed by the log. Its logic is unchanged since 2b, where it passed; what 2d adds is the switch saving `enforce`.
+
+### Scripted (Claude, 2026-12-15)
+- [x] 94 unit tests pass (was 87; new: empty-name fallback, the broken line in config.json, the popover's search and details). New: unreadable profiles kept in place and as written, editing around them, one profile per app, row IDs that survive a rename, hand-made duplicates, "Same as Sleight" mapping, the CrossOver-game rule, profile on/off. Removed with forcing (GG1): the hold/release Game Mode tests; the restore tests now start from a leftover journal entry.
+- [x] Screenshots of the real window, light and dark, from a harness that loads the real views with a sample config in a temp folder and starts nothing.

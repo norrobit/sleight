@@ -41,66 +41,45 @@ struct GameModeGuardTests {
         StateGuard(file: JournalFile(url: journalURL), acceleration: steadyAcceleration, gameMode: fake.io, pid: pid)
     }
 
-    @Test func forcingJournalsAutomaticAndReleaseRestoresIt() {
-        let stateGuard = makeGuard()
-        #expect(stateGuard.holdGameMode(.forcedOn) == .held)
-        #expect(fake.policy == .forcedOn)
-        #expect(stateGuard.currentJournal().gameMode?.original == .automatic)
+    /// A journal entry as a 2c build left it: Game Mode forced on by PID 100.
+    private func leaveForcedEntry(original: GameModePolicy = .automatic) {
+        fake.policy = .forcedOn
+        JournalFile(url: journalURL).update { journal in
+            journal.ownerPID = 100
+            journal.gameMode = Hold(original: original, applied: .forcedOn, since: Date())
+        }
+    }
 
-        stateGuard.releaseGameMode()
+    /// GG1: Sleight no longer forces Game Mode, but a leftover from a 2c build is still put back,
+    /// by the watchdog or at the next launch.
+    @Test func leftoverIsRestored() {
+        leaveForcedEntry()
+        makeGuard(pid: 999).restoreAll(ifOwner: { $0 == 100 })
         #expect(fake.policy == .automatic)
-        #expect(stateGuard.currentJournal().isEmpty)
+        #expect(makeGuard().currentJournal().isEmpty)
     }
 
     /// Hard rule 2: back to what it was, never to "off" (and never to "automatic" if it wasn't).
     @Test func restoresThePreviousPolicyWhateverItWas() {
-        fake.policy = .forcedOff
-        let stateGuard = makeGuard()
-        _ = stateGuard.holdGameMode(.forcedOn)
-        stateGuard.releaseGameMode()
+        leaveForcedEntry(original: .forcedOff)
+        makeGuard().restoreAll()
         #expect(fake.policy == .forcedOff)
         #expect(!fake.writes.contains(.automatic))
     }
 
-    @Test func alreadyForcedByTheUserHoldsNothing() {
-        fake.policy = .forcedOn
-        let stateGuard = makeGuard()
-        #expect(stateGuard.holdGameMode(.forcedOn) == .matchesSystem)
+    @Test func userChangeIsLeftAlone() {
+        leaveForcedEntry()
+        fake.policy = .automatic   // the user already set it back themselves
+        makeGuard().restoreAll()
         #expect(fake.writes.isEmpty)
-        stateGuard.releaseGameMode()
-        #expect(fake.policy == .forcedOn)   // the user's own setting, left alone
-    }
-
-    @Test func withoutXcodeNothingChanges() {
-        fake.policy = nil
-        let stateGuard = makeGuard()
-        #expect(stateGuard.holdGameMode(.forcedOn) == .unavailable)
-        #expect(stateGuard.currentJournal().isEmpty)
-    }
-
-    @Test func userChangeWins() {
-        let stateGuard = makeGuard()
-        _ = stateGuard.holdGameMode(.forcedOn)
-        fake.policy = .automatic   // the user ran `gamepolicyctl game-mode set auto`
-        #expect(stateGuard.dropGameModeIfChangedElsewhere())
-        #expect(stateGuard.currentJournal().gameMode == nil)
-    }
-
-    @Test func restoreAllRestoresGameModeToo() {
-        let stateGuard = makeGuard()
-        _ = stateGuard.holdGameMode(.forcedOn)
-        // The watchdog: a fresh StateGuard on the same journal, after the app died.
-        makeGuard(pid: 999).restoreAll(ifOwner: { $0 == 100 })
-        #expect(fake.policy == .automatic)
-        #expect(stateGuard.currentJournal().isEmpty)
+        #expect(makeGuard().currentJournal().isEmpty)
     }
 
     @Test func unreadableKeepsTheEntry() {
-        let stateGuard = makeGuard()
-        _ = stateGuard.holdGameMode(.forcedOn)
-        fake.policy = nil   // Xcode removed while forced
-        stateGuard.restoreAll()
-        #expect(stateGuard.currentJournal().gameMode?.original == .automatic)
+        leaveForcedEntry()
+        fake.policy = nil   // Xcode removed since
+        makeGuard().restoreAll()
+        #expect(makeGuard().currentJournal().gameMode?.original == .automatic)
     }
 }
 
@@ -122,48 +101,8 @@ struct GameModeToolTests {
     }
 }
 
-@Suite("ProfileEngine: Game Mode")
+@Suite("Game Mode in profiles")
 struct GameModeProfileTests {
-    private func game(_ name: String, exe: String, gameMode: Bool?) -> Profile {
-        var profile = Profile(name: name, match: .init(executableName: exe))
-        profile.whileRunning.gameMode = gameMode
-        return profile
-    }
-
-    private let cs2 = FrontApp(bundleID: nil, executableName: "cs2.exe")
-    private let other = FrontApp(bundleID: nil, executableName: "other.exe")
-    private let steam = FrontApp(bundleID: nil, executableName: "steamwebhelper.exe")
-
-    @Test func wantedWhileTheGameRuns() {
-        var config = SleightConfig()
-        config.profiles = [game("CS2", exe: "cs2.exe", gameMode: true)]
-        #expect(ProfileEngine.gameModeWanted(config, running: [steam, cs2]) == ["CS2"])
-        #expect(ProfileEngine.gameModeWanted(config, running: [steam]) == [])
-    }
-
-    @Test func onlyProfilesThatAskForIt() {
-        var config = SleightConfig()
-        config.profiles = [game("CS2", exe: "cs2.exe", gameMode: false),
-                           game("Other", exe: "other.exe", gameMode: nil)]
-        #expect(ProfileEngine.gameModeWanted(config, running: [cs2, other]).isEmpty)
-    }
-
-    @Test func firstMatchDecides() {
-        var config = SleightConfig()
-        config.profiles = [game("No GM", exe: "cs2.exe", gameMode: nil),
-                           game("GM", exe: "cs2.exe", gameMode: true)]
-        #expect(ProfileEngine.gameModeWanted(config, running: [cs2]).isEmpty)
-    }
-
-    /// Two games: held until the last one quits, with no counter to drift.
-    @Test func twoGamesInFileOrderEachOnce() {
-        var config = SleightConfig()
-        config.profiles = [game("Other", exe: "other.exe", gameMode: true),
-                           game("CS2", exe: "cs2.exe", gameMode: true)]
-        #expect(ProfileEngine.gameModeWanted(config, running: [cs2, other, cs2]) == ["Other", "CS2"])
-        #expect(ProfileEngine.gameModeWanted(config, running: [cs2]) == ["CS2"])
-    }
-
     @Test func oldStringValueSkipsTheProfile() throws {
         let json = #"{"profiles":[{"match":{"executableName":"cs2.exe"},"whileRunning":{"gameMode":"forceOn"}}]}"#
         let config = try JSONDecoder().decode(SleightConfig.self, from: Data(json.utf8))

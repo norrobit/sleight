@@ -1,35 +1,37 @@
 import AppKit
-import Observation
 
 /// The menu bar icon and its menu (decided 2026-12-14):
 ///   [status line, only when something's wrong]
 ///   [Profile: ‹name›, only while a profile is in control (2b, decision E1)]
-///   [Game Mode On: ‹profiles›, or Game Mode unavailable: needs Xcode (2c, decisions H2, I1)]
 ///   Reverse Mouse Wheel ✓
 ///   Pointer Acceleration ✓   (2a, decision B1: checked = acceleration on, as in System Settings)
+///   Profiles…                (2d)
 ///   Settings…
 ///   [Debug builds: Kill Tap, Stall Next Scroll]
 ///   Quit Sleight
 ///
 /// The menu is rebuilt each time it opens (`menuNeedsUpdate`), so it always shows the current state
-/// without having to observe anything. The icon does observe: it's filled while Game Mode is
-/// on (decision H2, option A), so that shows without opening the menu.
+/// without having to observe anything. 2c's "Game Mode On" line and filled icon went with forced
+/// Game Mode (decision GG1); 2e brings back the filled icon and a line for launcher games (HH2).
 @MainActor
 final class StatusMenuController: NSObject, NSMenuDelegate {
     private let model: AppModel
     private let openSettings: () -> Void
+    private let openProfiles: () -> Void
     private let openOnboarding: () -> Void
     private let statusItem: NSStatusItem
     private let menu = NSMenu()
 
-    init(model: AppModel, openSettings: @escaping () -> Void, openOnboarding: @escaping () -> Void) {
+    init(model: AppModel, openSettings: @escaping () -> Void, openProfiles: @escaping () -> Void,
+         openOnboarding: @escaping () -> Void) {
         self.model = model
         self.openSettings = openSettings
+        self.openProfiles = openProfiles
         self.openOnboarding = openOnboarding
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
-        observeIcon()
+        setIcon()
         menu.delegate = self
         menu.autoenablesItems = false
         statusItem.menu = menu
@@ -38,7 +40,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let topLines = [statusLine(), profileLine(), gameModeLine()].compactMap { $0 }
+        let topLines = [statusLine(), profileLine()].compactMap { $0 }
         topLines.forEach(menu.addItem)
         if !topLines.isEmpty { menu.addItem(.separator()) }
 
@@ -62,6 +64,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(acceleration)
 
         menu.addItem(.separator())
+        menu.addItem(item("Profiles…", #selector(showProfiles)))
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
 
         #if DEBUG
@@ -100,35 +103,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         return line
     }
 
-    /// Game Mode, grey and not clickable, while a game wants it (decisions H2, I1).
-    private func gameModeLine() -> NSMenuItem? {
-        let title: String
-        switch model.gameMode.state {
-        case .idle:
-            return nil
-        case .on(let names):
-            title = "Game Mode On: \(names.joined(separator: ", "))"
-        case .unavailable(_, let needsXcode):
-            title = needsXcode ? "Game Mode unavailable: needs Xcode" : "Game Mode unavailable"
-        }
-        let line = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        line.isEnabled = false
-        return line
-    }
-
     // MARK: - Icon
 
-    /// Placeholder mouse until the Phase 4 design pass: outline normally, filled while Game Mode
-    /// is on (decision H2, option A). Template image: macOS tints it for any menu bar.
-    private func observeIcon() {
-        let on = withObservationTracking {
-            model.gameMode.isOn
-        } onChange: { [weak self] in
-            // Called just before the change lands; look again once it has.
-            Task { @MainActor in self?.observeIcon() }
-        }
-        let image = NSImage(systemSymbolName: on ? "computermouse.fill" : "computermouse",
-                            accessibilityDescription: on ? "Sleight, Game Mode on" : "Sleight")
+    /// Placeholder mouse until the Phase 4 design pass. Template image: macOS tints it for any
+    /// menu bar. (2e fills it while a launcher game has Game Mode on, decision HH2.)
+    private func setIcon() {
+        let image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: "Sleight")
         image?.isTemplate = true
         statusItem.button?.image = image
     }
@@ -151,6 +131,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     @objc private func showSettings() {
         openSettings()
+    }
+
+    @objc private func showProfiles() {
+        openProfiles()
     }
 
     @objc private func showOnboarding() {

@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: AppModel?
     private var statusMenu: StatusMenuController?
     private var settingsWindow: SettingsWindowController?
+    private var profilesWindow: ProfilesWindowController?
     private var onboardingWindow: OnboardingWindowController?
     private var signalSources: [DispatchSourceSignal] = []
 
@@ -14,14 +15,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installQuitSignals()
         let model = AppModel()
         let settingsWindow = SettingsWindowController(model: model)
+        let profilesWindow = ProfilesWindowController(model: model, notifications: NotificationPermission())
         let onboardingWindow = OnboardingWindowController(model: model)
         statusMenu = StatusMenuController(
             model: model,
             openSettings: { settingsWindow.show() },
+            openProfiles: { profilesWindow.show() },
             openOnboarding: { onboardingWindow.show() }
         )
         self.model = model
         self.settingsWindow = settingsWindow
+        self.profilesWindow = profilesWindow
         self.onboardingWindow = onboardingWindow
 
         model.start()

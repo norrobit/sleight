@@ -25,7 +25,9 @@ enum ProfileEngine {
     }
 
     static func resolve(_ config: SleightConfig, front: FrontApp?) -> Effective {
-        let profile = front.flatMap { matchingProfile(in: config.profiles, for: $0) }
+        // A profile switched off doesn't apply (decision EE1): as if it weren't there.
+        let active = config.profiles.filter(\.isEnabled)
+        let profile = front.flatMap { matchingProfile(in: active, for: $0) }
         let rules = profile?.whileFront
         let profileAcceleration = rules?.pointer.acceleration
         return Effective(
@@ -38,25 +40,6 @@ enum ProfileEngine {
             profileSetsReverse: rules?.scroll.reverse != nil,
             profileSetsSmooth: rules?.scroll.smooth != nil
         )
-    }
-
-    /// The profiles that want Game Mode right now, by name, in file order (2c). A running app
-    /// counts if its profile (the first match, as for "while in front") has `gameMode: true`.
-    /// Game Mode is held while this list isn't empty, so several games running at once need no
-    /// counter that could drift: the last one to quit empties the list.
-    static func gameModeWanted(_ config: SleightConfig, running: [FrontApp]) -> [String] {
-        let wanting = Set(running.compactMap { app -> String? in
-            guard let profile = matchingProfile(in: config.profiles, for: app),
-                  profile.whileRunning.gameMode == true else { return nil }
-            return profile.displayName
-        })
-        var seen = Set<String>()
-        return config.profiles.map(\.displayName).filter { wanting.contains($0) && seen.insert($0).inserted }
-    }
-
-    /// Whether `app`'s profile wants Game Mode (for watching its process for a crash).
-    static func wantsGameMode(_ config: SleightConfig, _ app: FrontApp) -> Bool {
-        matchingProfile(in: config.profiles, for: app)?.whileRunning.gameMode == true
     }
 
     /// The first profile, in file order, whose bundle ID or executable name matches the app.

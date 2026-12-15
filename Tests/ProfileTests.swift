@@ -178,14 +178,22 @@ struct ConfigReloadTests {
     private func write(_ json: String) throws { try Data(json.utf8).write(to: file) }
     private func contents() throws -> String { try String(contentsOf: file, encoding: .utf8) }
 
-    @Test func skippedProfileStopsWriting() throws {
-        let typo = #"{"profiles":[{"match":{"executableName":"a.exe"},"whileFront":{"pointer":{"acceleration":"Off"}}}]}"#
+    /// 2d: a profile that can't be read is kept as written, and the rest of the file saves
+    /// (replaces 2b's "a skipped profile stops writing").
+    @Test func unreadableProfileIsKeptWhenSaving() throws {
+        let typo = #"{"profiles":[{"match":{"executableName":"a.exe"},"whileFront":{"pointer":{"acceleration":"Off"}}},{"match":{"executableName":"b.exe"}}]}"#
         try write(typo)
         let store = ConfigStore(fileURL: file)
-        let (config, outcome) = store.load()
+        var (config, outcome) = store.load()
         #expect(outcome == .skippedProfiles(1))
+        #expect(!store.isReadOnly)
+        config.global.scroll.reverseWheel = false
         try store.save(config)
-        #expect(try contents() == typo)          // the user's profile is still there
+        let again = try #require(store.reload())
+        #expect(again.global.scroll.reverseWheel == false)         // the edit saved
+        #expect(again.skippedProfiles == 1)                         // the typo is still there…
+        #expect(try contents().contains(#""acceleration" : "Off""#)) // …exactly as written
+        #expect(again.profiles.map(\.match.executableName) == ["b.exe"])
     }
 
     @Test func unreadableEditIsLeftAlone() throws {
@@ -193,11 +201,24 @@ struct ConfigReloadTests {
         _ = store.load()                         // creates defaults
         try write("{ \"global\": ")              // a save in the middle of an edit
         #expect(store.reload() == nil)
+        if case .unreadable = store.readOnlyReason {} else { Issue.record("should be read-only: unreadable") }
         #expect(try contents() == "{ \"global\": ")   // not moved aside, not overwritten
         try store.save(SleightConfig())
         #expect(try contents() == "{ \"global\": ")   // and not written while broken
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         #expect(!names.contains { $0.contains("invalid") })
+    }
+
+    /// Decision LL1: a missing comma (the 2d test pass) is reported with its line.
+    @Test func brokenSaveGivesTheLine() throws {
+        let store = ConfigStore(fileURL: file)
+        _ = store.load()
+        try write("{\n  \"profiles\": [\n    { \"match\": { \"executableName\": \"a.exe\" } }\n    { \"match\": { \"executableName\": \"b.exe\" } }\n  ]\n}\n")
+        #expect(store.reload() == nil)
+        #expect(store.readOnlyReason == .unreadable(line: 4))
+        try write(#"{"profiles":[]}"#)
+        #expect(store.reload() != nil)
+        #expect(store.readOnlyReason == nil)
     }
 
     @Test func fixedFileIsWrittenAgain() throws {

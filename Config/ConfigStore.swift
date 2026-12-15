@@ -7,10 +7,11 @@ import Foundation
 ///   defaults.
 /// - A file from a newer Sleight (higher `schemaVersion`) is used as far as it can be read but
 ///   never written over, so going back to an older build doesn't destroy newer settings.
-/// - A file with a profile that can't be read is used without that profile and never written
-///   over, so the skipped profile isn't dropped from it (2b).
-/// - While Sleight runs, the user may edit the file (decision F1). A save that can't be read is
-///   left alone: Sleight keeps its last good config and stops writing until the file reads again.
+/// - A profile that can't be read doesn't apply, but it's kept as written and saved back in its
+///   place (2d; in 2b Sleight stopped writing the file instead, which the Profiles window can't
+///   live with).
+/// - While Sleight runs, the user may edit the file by hand. A save that can't be read is left
+///   alone: Sleight keeps its last good config and stops writing until the file reads again.
 final class ConfigStore {
     enum LoadOutcome: Equatable {
         /// The file was read.
@@ -23,8 +24,29 @@ final class ConfigStore {
         case newerSchema(Int)
         /// The file couldn't be read or moved aside; running on defaults, and it won't be written.
         case unreadable
-        /// The file was read, but `count` profiles couldn't be; it won't be written.
+        /// The file was read, but `count` profiles couldn't be; they're kept as written.
         case skippedProfiles(Int)
+    }
+
+    /// Why Sleight won't write the file. The Profiles window shows it and doesn't allow edits.
+    enum ReadOnlyReason: Equatable, Sendable {
+        /// From a newer Sleight: writing it could lose settings this build doesn't know.
+        case newerSchema
+        /// Can't be read: at launch and couldn't be moved aside, or a hand edit that doesn't
+        /// read (yet). Clears when the file reads again. `line`: where macOS's JSON reader
+        /// stopped, when it says (decision LL1).
+        case unreadable(line: Int?)
+    }
+
+    /// Where and why a file isn't valid JSON, from macOS's own JSON reader, whose message reads
+    /// e.g. "Unexpected character '{' in array around line 34, column 5." Nil parts when it
+    /// doesn't say (a file that isn't JSON's problem, such as a wrong type, has no line).
+    static func syntaxError(in error: Error) -> (line: Int?, detail: String?) {
+        guard case DecodingError.dataCorrupted(let context) = error,
+              let underlying = context.underlyingError as NSError?,
+              let detail = underlying.userInfo[NSDebugDescriptionErrorKey] as? String else { return (nil, nil) }
+        let line = detail.firstMatch(of: /line (\d+)/).flatMap { Int($0.1) }
+        return (line, detail)
     }
 
     static var defaultFileURL: URL {
@@ -34,8 +56,9 @@ final class ConfigStore {
     }
 
     let fileURL: URL
-    /// True when the file is from a newer schema; `save` then does nothing.
-    private(set) var isReadOnly = false
+    /// Set while Sleight won't write the file; `save` then does nothing.
+    private(set) var readOnlyReason: ReadOnlyReason?
+    var isReadOnly: Bool { readOnlyReason != nil }
 
     init(fileURL: URL = ConfigStore.defaultFileURL) {
         self.fileURL = fileURL
@@ -52,13 +75,12 @@ final class ConfigStore {
             let data = try Data(contentsOf: fileURL)
             let config = try JSONDecoder().decode(SleightConfig.self, from: data)
             if config.schemaVersion > SleightConfig.currentSchemaVersion {
-                isReadOnly = true
+                readOnlyReason = .newerSchema
                 Log.config.notice("Config is schema \(config.schemaVersion), newer than this build; not writing it")
                 return (config, .newerSchema(config.schemaVersion))
             }
             if config.skippedProfiles > 0 {
-                isReadOnly = true
-                Log.config.error("\(config.skippedProfiles) profile(s) in the config couldn't be read and were skipped; not writing the file until it's fixed")
+                Log.config.error("\(config.skippedProfiles) profile(s) in the config can't be read; they don't apply and are kept as written")
                 return (config, .skippedProfiles(config.skippedProfiles))
             }
             return (config, .loaded)
@@ -66,7 +88,7 @@ final class ConfigStore {
             let config = SleightConfig()
             guard let movedTo = moveAside() else {
                 // Couldn't move it either: run on defaults, and never write over the user's file.
-                isReadOnly = true
+                readOnlyReason = .unreadable(line: Self.syntaxError(in: error).line)
                 Log.config.error("Config unreadable and could not be moved aside (\(error.localizedDescription, privacy: .public)); running on defaults without saving")
                 return (config, .unreadable)
             }
@@ -84,14 +106,15 @@ final class ConfigStore {
         do {
             let config = try JSONDecoder().decode(SleightConfig.self, from: data)
             let newer = config.schemaVersion > SleightConfig.currentSchemaVersion
-            isReadOnly = newer || config.skippedProfiles > 0
+            readOnlyReason = newer ? .newerSchema : nil
             if config.skippedProfiles > 0 {
-                Log.config.error("\(config.skippedProfiles) profile(s) couldn't be read and were skipped; not writing the file until it's fixed")
+                Log.config.error("\(config.skippedProfiles) profile(s) can't be read; they don't apply and are kept as written")
             }
             return config
         } catch {
-            isReadOnly = true
-            Log.config.error("Config changed but can't be read (\(error.localizedDescription, privacy: .public)); keeping the last good settings and not writing until it reads again")
+            let (line, detail) = Self.syntaxError(in: error)
+            readOnlyReason = .unreadable(line: line)
+            Log.config.error("Config changed but can't be read (\(detail ?? error.localizedDescription, privacy: .public)); keeping the last good settings and not writing until it reads again")
             return nil
         }
     }

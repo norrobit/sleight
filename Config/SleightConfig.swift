@@ -1,3 +1,5 @@
+import Foundation
+
 /// The config file's contents (PLAN §5.7): `global` settings and per-app `profiles` (2b).
 ///
 /// Every key is optional when reading: a missing key takes its default. So an older file, or one
@@ -7,15 +9,40 @@ struct SleightConfig: Codable, Equatable, Sendable {
 
     var schemaVersion: Int = SleightConfig.currentSchemaVersion
     var global = Global()
-    var profiles: [Profile] = []
-
-    /// How many profiles in the file couldn't be read (typo, wrong value) and were skipped.
-    /// Not saved. While it's above zero, ConfigStore won't write the file, so a skipped profile
-    /// is never silently dropped from the user's file (decision F1, 2026-12-15).
-    var skippedProfiles = 0
+    /// Every profile in the file, in file order, including any that can't be read (2d).
+    var profileEntries: [ProfileEntry] = []
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, global, profiles
+    }
+
+    /// The profiles that could be read, in file order. Everything that applies profiles uses
+    /// this; only the Profiles window and saving look at `profileEntries`.
+    ///
+    /// Setting it replaces the readable profiles and keeps every unreadable one where it was:
+    /// the new profiles fill the readable slots in order, any left over go at the end, and
+    /// readable slots with nothing left to fill them are dropped.
+    var profiles: [Profile] {
+        get { profileEntries.compactMap(\.profile) }
+        set {
+            var remaining = newValue[...]
+            var entries: [ProfileEntry] = []
+            for entry in profileEntries {
+                if case .unreadable = entry {
+                    entries.append(entry)
+                } else if let next = remaining.popFirst() {
+                    entries.append(.readable(next))
+                }
+            }
+            entries += remaining.map(ProfileEntry.readable)
+            profileEntries = entries
+        }
+    }
+
+    /// How many profiles in the file couldn't be read (typo, wrong value). They don't apply,
+    /// but they're kept as written and saved back unchanged (2d; before, Sleight stopped writing).
+    var skippedProfiles: Int {
+        profileEntries.filter(\.isUnreadable).count
     }
 
     struct Global: Codable, Equatable, Sendable {
@@ -76,33 +103,34 @@ struct SleightConfig: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchemaVersion
         global = try c.decodeIfPresent(Global.self, forKey: .global) ?? Global()
-        (profiles, skippedProfiles) = try Self.decodeProfiles(from: c)
+        profileEntries = try Self.decodeProfiles(from: c)
     }
 
-    /// Reads the profiles one by one. One that can't be read is skipped and counted, instead of
-    /// making the whole file unreadable: a typo in one profile shouldn't cost the others.
-    private static func decodeProfiles(from c: KeyedDecodingContainer<CodingKeys>) throws -> ([Profile], Int) {
-        guard c.contains(.profiles) else { return ([], 0) }
-        var list = try c.nestedUnkeyedContainer(forKey: .profiles)
-        var profiles: [Profile] = []
-        var skipped = 0
-        while !list.isAtEnd {
-            let index = list.currentIndex
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(schemaVersion, forKey: .schemaVersion)
+        try c.encode(global, forKey: .global)
+        try c.encode(profileEntries, forKey: .profiles)
+    }
+
+    /// Reads the profiles one by one. One that can't be read is kept as written and logged,
+    /// instead of making the whole file unreadable: a typo in one profile shouldn't cost the others.
+    ///
+    /// Each element is first read as plain JSON (which can't fail for a file that parsed), then
+    /// turned into a Profile. So a bad profile never leaves the list half-read.
+    private static func decodeProfiles(from c: KeyedDecodingContainer<CodingKeys>) throws -> [ProfileEntry] {
+        guard c.contains(.profiles) else { return [] }
+        let raw = try c.decode([JSONValue].self, forKey: .profiles)
+        return raw.enumerated().map { index, value in
             do {
-                profiles.append(try list.decode(Profile.self))
-                continue
+                let data = try JSONEncoder().encode(value)
+                return .readable(try JSONDecoder().decode(Profile.self, from: data))
             } catch {
-                Log.config.error("Profile \(index + 1) in the config can't be read, skipped: \(Self.describe(error), privacy: .public)")
+                let reason = Self.describe(error)
+                Log.config.error("Profile \(index + 1) in the config can't be read: \(reason, privacy: .public)")
+                return .unreadable(raw: value, reason: reason)
             }
-            // A failed decode doesn't move past the element. Step over it: `null` needs
-            // decodeNil, anything else SkipElement.
-            skipped += 1
-            if (try? list.decodeNil()) != true {
-                _ = try? list.decode(SkipElement.self)
-            }
-            if list.currentIndex == index { break }   // couldn't step over it: stop, never loop
         }
-        return (profiles, skipped)
     }
 
     /// A short reason for the log, e.g. "match: match needs bundleID or executableName" or
@@ -120,9 +148,6 @@ struct SleightConfig: Codable, Equatable, Sendable {
         return path.isEmpty ? what : "\(path.joined(separator: ".")): \(what)"
     }
 
-    private struct SkipElement: Decodable {
-        init(from decoder: Decoder) throws {}
-    }
 }
 
 /// What Sleight does with pointer acceleration.
