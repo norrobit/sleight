@@ -195,17 +195,13 @@ struct PointerConfigTests {
         try JSONDecoder().decode(SleightConfig.self, from: Data(json.utf8))
     }
 
-    @Test func defaultsToSystem() throws {
-        #expect(SleightConfig().global.pointer.acceleration == .system)
-        #expect(try decode(#"{"global":{}}"#).global.pointer.acceleration == .system)
-    }
-
-    @Test func readsOff() throws {
-        #expect(try decode(#"{"global":{"pointer":{"acceleration":"off"}}}"#).global.pointer.acceleration == .off)
-    }
-
-    @Test func unknownValueMeansDontTouch() throws {
-        #expect(try decode(#"{"global":{"pointer":{"acceleration":"sideways"}}}"#).global.pointer.acceleration == .system)
+    /// Acceleration has no Sleight-wide setting any more (2026-12-15): an older file's key
+    /// still loads, is ignored, and is gone after the next save.
+    @Test func oldGlobalAccelerationKeyIsIgnoredAndDropped() throws {
+        let config = try decode(#"{"global":{"pointer":{"acceleration":"off"},"scroll":{"reverseWheel":false}}}"#)
+        #expect(config.global.scroll.reverseWheel == false)
+        let saved = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
+        #expect(!saved.contains("pointer"))
     }
 
     @Test func settingMapsToHeldValue() {

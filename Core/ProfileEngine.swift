@@ -3,8 +3,9 @@
 /// A pure function with no side effects, so every rule here is unit-tested. AppModel applies the
 /// result (StateGuard for acceleration, the tap's settings for scrolling).
 ///
-/// Precedence (approved 2026-12-15): active profile > manual setting > the system's own value.
-/// A setting the profile leaves out follows the global/manual setting.
+/// Precedence (approved 2026-12-15): active profile > Sleight's own setting > the system's value.
+/// A setting the profile leaves out follows Sleight's setting; for pointer acceleration, which
+/// Sleight has no setting for any more, it's macOS's own value (Grimm, 2026-12-15).
 enum ProfileEngine {
     struct Effective: Equatable, Sendable {
         /// The profile in control, or nil.
@@ -18,7 +19,7 @@ enum ProfileEngine {
         /// Placeholder until Phase 3; carried so profiles are already right when it lands.
         var smooth: Bool
 
-        /// Which settings the profile sets: the menu greys these out (decision E1).
+        /// Which settings the profile sets.
         var profileSetsAcceleration: Bool
         var profileSetsReverse: Bool
         var profileSetsSmooth: Bool
@@ -32,7 +33,7 @@ enum ProfileEngine {
         let profileAcceleration = rules?.pointer.acceleration
         return Effective(
             profileName: profile?.displayName,
-            acceleration: profileAcceleration.map(AccelerationSetting.init) ?? config.global.pointer.acceleration,
+            acceleration: profileAcceleration.map(AccelerationSetting.init) ?? .system,
             enforceAcceleration: rules?.pointer.enforces ?? false,
             reverse: rules?.scroll.reverse ?? config.global.scroll.reverseWheel,
             smooth: rules?.scroll.smooth ?? config.global.scroll.smooth.enabled,
@@ -44,8 +45,16 @@ enum ProfileEngine {
 
     /// The first profile, in file order, whose bundle ID or executable name matches the app.
     /// Both compared ignoring case.
+    ///
+    /// A game started from its Game Mode launcher shows up as the launcher (its bundle ID, and
+    /// executable `wineloader`), not as `cs2.exe` (spike 1, docs/decisions.md 2026-12-15), so a
+    /// game's profile also matches its launcher's bundle ID.
     static func matchingProfile(in profiles: [Profile], for app: FrontApp) -> Profile? {
         profiles.first { profile in
+            if let exe = profile.match.executableName, let actual = app.bundleID,
+               LauncherIdentity.bundleID(forExe: exe).caseInsensitiveCompare(actual) == .orderedSame {
+                return true
+            }
             if let wanted = profile.match.bundleID, let actual = app.bundleID,
                wanted.caseInsensitiveCompare(actual) == .orderedSame {
                 return true

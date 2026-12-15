@@ -6,6 +6,7 @@ import SwiftUI
 struct ProfilesView: View {
     @Bindable var model: AppModel
     let notifications: NotificationPermission
+    let navigator: ProfilesNavigator
     @State private var selection: String?
     @State private var pendingDelete: ProfileRow?
     @State private var plusAnchor = PopoverAnchor()
@@ -20,7 +21,11 @@ struct ProfilesView: View {
         } detail: {
             detail
         }
-        .onAppear { if selection == nil { selection = rows.first?.id } }
+        .onAppear {
+            takeRequest()
+            if selection == nil { selection = rows.first?.id }
+        }
+        .onChange(of: navigator.requested) { _, _ in takeRequest() }
         // A hand edit can remove the selected profile; don't leave the editor pointing at nothing.
         .onChange(of: rows.map(\.id)) { _, ids in
             if let selection, !ids.contains(selection) { self.selection = ids.first }
@@ -32,7 +37,17 @@ struct ProfilesView: View {
                 pendingDelete = nil
             }
             Button("Cancel", role: .cancel) { pendingDelete = nil }
+        } message: {
+            // ZZ1: deleting a game's profile also moves its launcher to the Trash.
+            if let row = pendingDelete, launcherURL(for: row) != nil, let profile = row.entry.profile {
+                Text(LauncherText.launcherToTrash(profile: profile.displayName))
+            }
         }
+    }
+
+    /// The row's game launcher, if one exists now.
+    private func launcherURL(for row: ProfileRow) -> URL? {
+        row.entry.profile?.match.executableName.flatMap { model.launchers.launcherURL(forExe: $0) }
     }
 
     // MARK: - Sidebar
@@ -40,7 +55,7 @@ struct ProfilesView: View {
     private var sidebar: some View {
         List(selection: $selection) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                ProfileRowView(row: row, position: index + 1).tag(row.id)
+                ProfileRowView(row: row, position: index + 1, launcher: launcherURL(for: row)).tag(row.id)
             }
         }
         .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
@@ -91,6 +106,13 @@ struct ProfilesView: View {
         }
     }
 
+    /// Selects a profile the menu or a notice asked for.
+    private func takeRequest() {
+        guard let requested = navigator.requested else { return }
+        if rows.contains(where: { $0.id == requested }) { selection = requested }
+        navigator.requested = nil
+    }
+
     // MARK: - Adding (decisions II1-a, MM: the + popover)
 
     private func addProfile() {
@@ -133,6 +155,9 @@ struct ProfileRowView: View {
     let row: ProfileRow
     /// 1-based place in the file, used to name a profile that can't be read.
     let position: Int
+    /// The game's launcher, if it has one: its icon is the game's own (O1), and an off profile
+    /// says the launcher still works (FF-b).
+    var launcher: URL?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -158,7 +183,9 @@ struct ProfileRowView: View {
     }
 
     @ViewBuilder private var icon: some View {
-        if let profile = row.entry.profile {
+        if let launcher {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: launcher.path)).resizable()
+        } else if let profile = row.entry.profile {
             Image(nsImage: AppIcons.icon(for: profile)).resizable()
         } else {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary)
@@ -168,8 +195,8 @@ struct ProfileRowView: View {
     private var subtitle: String {
         guard let profile = row.entry.profile else { return "Can't be read. Fix it in config.json." }
         if row.isShadowed { return "Not used: another profile for this app comes first." }
-        // Decision FF-b. ("Off · launcher still works" once launchers exist, in 2e.)
-        if !profile.isEnabled { return "Off" }
+        // Decision FF-b.
+        if !profile.isEnabled { return launcher == nil ? "Off" : "Off · launcher still works" }
         return profile.isCrossOverGame ? "\(profile.match.executableName ?? "") · CrossOver" : "App"
     }
 }

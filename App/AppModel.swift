@@ -10,7 +10,8 @@ import Observation
 /// copies of a setting can't drift apart: config in memory, file on disk, the tap's snapshot,
 /// and the system's live value.
 ///
-/// Game Mode isn't set by Sleight any more (decision GG1): a game gets it from its launcher (2e).
+/// Game Mode isn't set by Sleight any more (decision GG1): a game gets it from its launcher (2e),
+/// which LauncherSupervisor makes, watches and checks.
 @MainActor
 @Observable
 final class AppModel {
@@ -26,6 +27,8 @@ final class AppModel {
     let supervisor: TapSupervisor
     let launchAtLogin = LaunchAtLogin()
     let pointer: PointerController
+    /// Game Mode launchers (2e): learning, making, checking.
+    let launchers = LauncherSupervisor()
     @ObservationIgnored private let stateGuard: StateGuard
     @ObservationIgnored private let watchdog: WatchdogLauncher
     // `!` because both call back into this object, and Swift only lets `init` hand out `self`
@@ -66,10 +69,14 @@ final class AppModel {
         configWatcher.start()
         applyEffective()
         supervisor.start()
+        launchers.onLearned = { [weak self] exe, details in self?.learned(exe: exe, details: details) }
+        launchers.start()
+        launchersFollowConfig()
     }
 
     /// Called at quit. Puts back everything Sleight changed before the process ends.
     func stop() {
+        launchers.stop()
         configWatcher.stop()
         appWatcher.stop()
         supervisor.stop()
@@ -104,16 +111,9 @@ final class AppModel {
     /// Placeholder until Phase 3: shown greyed out in Settings, never changed from the UI.
     var smoothScrolling: Bool { config.global.scroll.smooth.enabled }
 
-    /// The live value for the menu's checkmark; nil if acceleration is unavailable.
+    /// macOS's pointer acceleration now, for Settings' read-only line; nil if it can't be read.
+    /// Sleight has no setting of its own for it: profiles set it per app (2026-12-15).
     var pointerAcceleration: Acceleration? { pointer.live }
-
-    /// The menu toggle: flips what the user feels now, and saves it as Sleight's setting.
-    /// Only offered while no profile sets acceleration (the menu greys it out otherwise).
-    func togglePointerAcceleration() {
-        guard !effective.profileSetsAcceleration, let wanted = pointer.settingForToggle() else { return }
-        let applied = pointer.apply(wanted)
-        saveManualAcceleration(applied)
-    }
 
     // MARK: - Profiles (the Profiles window, 2d)
 
@@ -137,6 +137,33 @@ final class AppModel {
         update { $0.removeProfile(id: id) }
     }
 
+    /// The row of the profile for a Windows game, by exe name: for opening it from the menu or
+    /// a notice.
+    func rowID(forExe exe: String) -> String? {
+        config.profileRows.first { row in
+            row.entry.profile?.match.executableName?.caseInsensitiveCompare(exe) == .orderedSame
+        }?.id
+    }
+
+    // MARK: - Launchers (2e)
+
+    /// A game's launch details, learned from its normal run (N2), go into its profile; the
+    /// launcher is then made or rewritten (K1).
+    private func learned(exe: String, details: LaunchDetails) {
+        guard configReadOnly == nil else {
+            Log.launcher.error("Learned \(exe, privacy: .public), but config.json can't be written right now")
+            return
+        }
+        guard let id = rowID(forExe: exe) else { return }
+        updateProfile(id: id) { $0.launcher = details }
+    }
+
+    /// Launchers follow the profiles. None is removed while a profile can't be read: it might
+    /// be that profile's.
+    private func launchersFollowConfig() {
+        launchers.profilesChanged(config.profiles, canRemove: config.skippedProfiles == 0 && configReadOnly == nil)
+    }
+
     // MARK: - Applying what's in effect
 
     /// Works out what applies now and applies it. Safe to call any number of times: only what
@@ -151,12 +178,10 @@ final class AppModel {
         scrollSettings.update(ScrollSettings(reverse: new.reverse))   // the tap sees it on the next scroll
 
         if new.profileSetsAcceleration {
-            // The profile's value is never saved as the user's own setting.
             guard !userOverrodeProfileAcceleration else { return }
             _ = pointer.apply(new.acceleration, enforce: new.enforceAcceleration)
         } else {
-            let applied = pointer.apply(new.acceleration)
-            saveManualAcceleration(applied)   // e.g. "off" when the system is already off → "system"
+            _ = pointer.apply(.system)   // no profile setting it: macOS's own value, untouched
         }
     }
 
@@ -165,14 +190,11 @@ final class AppModel {
         applyEffective()
     }
 
-    /// The user changed acceleration in System Settings while Sleight held it (not enforcing).
+    /// The user changed acceleration in System Settings while a profile held it (not enforcing).
     private func accelerationChangedElsewhere() {
-        if effective.profileSetsAcceleration {
-            Log.app.notice("Acceleration changed outside Sleight; profile lets go until its app leaves the front")
-            userOverrodeProfileAcceleration = true
-        } else {
-            saveManualAcceleration(.system)
-        }
+        guard effective.profileSetsAcceleration else { return }
+        Log.app.notice("Acceleration changed outside Sleight; profile lets go until its app leaves the front")
+        userOverrodeProfileAcceleration = true
     }
 
     /// The user saved config.json (decision F1). Keeps the current config if the file can't be read.
@@ -183,13 +205,7 @@ final class AppModel {
         Log.config.notice("Config file changed; reloaded (\(reloaded.profiles.count) profile(s))")
         config = reloaded
         applyEffective()
-    }
-
-    /// Saves the manual acceleration setting without re-applying (it's already applied).
-    private func saveManualAcceleration(_ setting: AccelerationSetting) {
-        guard config.global.pointer.acceleration != setting else { return }
-        config.global.pointer.acceleration = setting
-        save()
+        launchersFollowConfig()
     }
 
     private func update(_ change: (inout SleightConfig) -> Void) {
@@ -199,6 +215,7 @@ final class AppModel {
         config = new
         save()
         applyEffective()
+        launchersFollowConfig()
     }
 
     private func save() {

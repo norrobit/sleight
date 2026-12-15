@@ -15,6 +15,8 @@ struct ProfileEditorView: View {
     /// The name being typed. Saved on Return or when the field loses focus, not per keystroke.
     @State private var name = ""
     @FocusState private var nameFocused: Bool
+    /// Set while the "Turn off Game Mode?" alert is up (ZZ1).
+    @State private var confirmingGameModeOff = false
 
     var body: some View {
         Form {
@@ -48,8 +50,9 @@ struct ProfileEditorView: View {
             }
 
             Section("While in front") {
+                // No Sleight-wide acceleration setting any more: leaving it out means macOS's own.
                 Picker("Pointer acceleration", selection: choice(\.whileFront.pointer.acceleration)) {
-                    choices
+                    choices(followLabel: "Same as macOS")
                 }
                 if profile.whileFront.pointer.acceleration != nil {
                     VStack(alignment: .leading, spacing: 2) {
@@ -60,11 +63,11 @@ struct ProfileEditorView: View {
                     }
                 }
                 Picker("Reverse mouse wheel", selection: choice(\.whileFront.scroll.reverse)) {
-                    choices
+                    choices()
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Picker("Smooth scrolling", selection: choice(\.whileFront.scroll.smooth)) {
-                        choices
+                        choices()
                     }
                     .disabled(true)   // placeholder until Phase 3
                     Text("Not built yet.")
@@ -78,13 +81,19 @@ struct ProfileEditorView: View {
                 Section("While running") {
                     Toggle("Game Mode", isOn: gameMode)
                     if profile.whileRunning.gameMode == true {
-                        GameModeSteps(gameName: profile.displayName, notifications: notifications)
+                        GameModeSteps(profile: profile, launchers: model.launchers, notifications: notifications)
                     }
                 }
             }
         }
         .formStyle(.grouped)
         .disabled(readOnly != nil)
+        .alert(LauncherText.turnOffTitle(profile: profile.displayName), isPresented: $confirmingGameModeOff) {
+            Button("Turn Off", role: .destructive) { setGameMode(false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(LauncherText.launcherToTrash(profile: profile.displayName))
+        }
         .onAppear { name = profile.name ?? "" }
         // A hand edit of config.json renamed it: show the new name, unless the user is typing.
         .onChange(of: profile.name) { _, new in if !nameFocused { name = new ?? "" } }
@@ -92,8 +101,8 @@ struct ProfileEditorView: View {
 
     // MARK: - Bindings
 
-    @ViewBuilder private var choices: some View {
-        Text("Same as Sleight").tag(SettingChoice.sameAsSleight)
+    @ViewBuilder private func choices(followLabel: String = "Same as Sleight") -> some View {
+        Text(followLabel).tag(SettingChoice.sameAsSleight)
         Text("On").tag(SettingChoice.on)
         Text("Off").tag(SettingChoice.off)
     }
@@ -114,8 +123,10 @@ struct ProfileEditorView: View {
                 set: { on in model.updateProfile(id: rowID) { $0.enabled = on ? nil : false } })
     }
 
-    /// Whether this game has a launcher. Launchers are built in 2e; until then, never.
-    private var hasLauncher: Bool { false }
+    /// Whether this game has a launcher in `~/Applications/Sleight/` right now.
+    private var hasLauncher: Bool {
+        profile.match.executableName.map { model.launchers.launcherURL(forExe: $0) != nil } ?? false
+    }
 
     /// The caption under the on/off switch (decision FF-a).
     static func onOffCaption(_ profile: Profile, hasLauncher: Bool) -> String {
@@ -132,10 +143,23 @@ struct ProfileEditorView: View {
                 set: { on in model.updateProfile(id: rowID) { $0.whileFront.pointer.enforce = on ? nil : false } })
     }
 
-    /// Off is saved as leaving the key out, so the file stays as short as the user would write it.
+    /// Turning it off while a launcher exists asks first, since the launcher goes to the Trash
+    /// (ZZ1; the launcher is removed when the profiles change).
     private var gameMode: Binding<Bool> {
         Binding(get: { profile.whileRunning.gameMode == true },
-                set: { on in model.updateProfile(id: rowID) { $0.whileRunning.gameMode = on ? true : nil } })
+                set: { on in
+                    if !on && hasLauncher {
+                        confirmingGameModeOff = true
+                    } else {
+                        setGameMode(on)
+                    }
+                })
+    }
+
+    /// Off is saved as leaving the key out, so the file stays as short as the user would write it.
+    /// The learned launch details stay: turning it back on makes the launcher again at once.
+    private func setGameMode(_ on: Bool) {
+        model.updateProfile(id: rowID) { $0.whileRunning.gameMode = on ? true : nil }
     }
 
     /// An empty name falls back to the app's own name, shown in the field too (decision KK1).
@@ -160,29 +184,78 @@ struct ProfileEditorView: View {
 
 // MARK: - Game Mode steps
 
-/// The setup steps for a game's Game Mode launcher (decisions P2 amended, U1, step colours).
+/// The setup steps for a game's Game Mode launcher (decisions P2 amended, U1, step colours, B1).
 /// Numbered, each with a status line: green when done, grey while waiting, red for a problem.
-///
-/// In 2d only step 1 can be done; steps 2–4 wait for the launcher, built in 2e.
+/// Step 4's line is the launcher's ongoing state: working, not checked, or broken (B1).
 struct GameModeSteps: View {
-    let gameName: String
+    let profile: Profile
+    let launchers: LauncherSupervisor
     let notifications: NotificationPermission
+
+    private var gameName: String { profile.displayName }
+    private var exe: String { profile.match.executableName ?? "" }
+    private var launcherURL: URL? { launchers.launcherURL(forExe: exe) }
+    private var launcherName: String { LauncherIdentity.displayName(profileName: gameName) }
 
     var body: some View {
         Group {
             notificationStep
-            StepRow(number: 2, title: "Start \(gameName) once the usual way, from Steam or CrossOver.",
-                    status: "Waiting for the game…", state: .waiting)
-            StepRow(number: 3, title: "Launcher: \(gameName) (Game Mode)",
-                    status: "Made after step 2.", state: .waiting)
-            StepRow(number: 4, title: "Start the game from the launcher.",
-                    status: "Waiting…", state: .waiting)
+            learnStep
+            launcherStep
+            checkStep
         }
         .onAppear { notifications.refresh() }
         // The user may have changed it in System Settings while Sleight was in the background.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             notifications.refresh()
         }
+    }
+
+    @ViewBuilder private var learnStep: some View {
+        let title = "Start \(gameName) once the usual way, from Steam or CrossOver."
+        if profile.launcher != nil {
+            StepRow(number: 2, title: title, status: "Learned.", state: .done)
+        } else {
+            StepRow(number: 2, title: title, status: "Waiting for the game…", state: .waiting)
+        }
+    }
+
+    @ViewBuilder private var launcherStep: some View {
+        if let launcherURL {
+            StepRow(number: 3, title: "Launcher ready: \(launcherName)", status: "You can drag it to the Dock.", state: .done) {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([launcherURL]) }
+            }
+        } else if profile.launcher != nil, launchers.failedToMake(exe: exe) {
+            StepRow(number: 3, title: "Launcher: \(launcherName)", status: "Couldn't be made.", state: .problem)
+        } else {
+            StepRow(number: 3, title: "Launcher: \(launcherName)", status: "Made after step 2.", state: .waiting)
+        }
+    }
+
+    @ViewBuilder private var checkStep: some View {
+        let title = "Start the game from the launcher."
+        if launcherURL == nil {
+            StepRow(number: 4, title: title, status: "Waiting…", state: .waiting)
+        } else {
+            let health = launchers.health(forExe: exe)
+            StepRow(number: 4, title: title, status: LauncherText.stepFour(health, dateText: Self.dateText),
+                    state: Self.state(for: health))
+        }
+    }
+
+    private static func state(for health: LauncherHealth) -> StepRow<EmptyView>.State {
+        switch health {
+        case .working: .done
+        case .waiting, .notChecked: .waiting
+        case .broken: .problem
+        }
+    }
+
+    /// "15 Dec 2026" in English; the order follows the user's region.
+    private static func dateText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("dMMMy")
+        return formatter.string(from: date)
     }
 
     @ViewBuilder private var notificationStep: some View {

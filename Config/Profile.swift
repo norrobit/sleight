@@ -5,7 +5,8 @@
 ///       "match": { "executableName": "cs2.exe" },
 ///       "whileFront": { "pointer": { "acceleration": "off", "enforce": true },
 ///                       "scroll":  { "reverse": true, "smooth": false } },
-///       "whileRunning": { "gameMode": true } }
+///       "whileRunning": { "gameMode": true },
+///       "launcher": { "bottle": "Steam CS", "exe": "C:\\…\\cs2.exe", … } }
 ///
 /// Any setting left out follows the global setting. Reading is strict inside a profile: a wrong
 /// value makes the profile unreadable (it's then skipped, and Sleight stops writing the file),
@@ -19,6 +20,9 @@ struct Profile: Codable, Equatable, Sendable {
     var match: Match
     var whileFront = WhileFront()
     var whileRunning = WhileRunning()
+    /// How to start the game, learned from its first normal run (decision N2, 2e). Kept when
+    /// Game Mode is turned off, so turning it back on makes the launcher again at once.
+    var launcher: LaunchDetails?
 
     var isEnabled: Bool { enabled ?? true }
 
@@ -79,7 +83,8 @@ struct Profile: Codable, Equatable, Sendable {
     }
 
     struct PointerRule: Codable, Equatable, Sendable {
-        /// nil: follow the manual setting.
+        /// nil: leave macOS's own setting alone (there's no Sleight-wide setting any more,
+        /// docs/decisions.md 2026-12-15).
         var acceleration: Acceleration?
         /// Put the profile's value back if anything changes it while the app is in front
         /// (decision G1). nil means the default: on.
@@ -104,7 +109,7 @@ struct Profile: Codable, Equatable, Sendable {
     }
 
     // Written out because this type both reads and writes itself; Swift then doesn't generate it.
-    private enum CodingKeys: String, CodingKey { case name, enabled, match, whileFront, whileRunning }
+    private enum CodingKeys: String, CodingKey { case name, enabled, match, whileFront, whileRunning, launcher }
 
     init(name: String? = nil, match: Match, whileFront: WhileFront = WhileFront()) {
         self.name = name
@@ -119,6 +124,7 @@ struct Profile: Codable, Equatable, Sendable {
         match = try c.decode(Match.self, forKey: .match)
         whileFront = try c.decodeIfPresent(WhileFront.self, forKey: .whileFront) ?? WhileFront()
         whileRunning = try c.decodeIfPresent(WhileRunning.self, forKey: .whileRunning) ?? WhileRunning()
+        launcher = try c.decodeIfPresent(LaunchDetails.self, forKey: .launcher)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -128,5 +134,6 @@ struct Profile: Codable, Equatable, Sendable {
         try c.encode(match, forKey: .match)
         if whileFront != WhileFront() { try c.encode(whileFront, forKey: .whileFront) }
         if whileRunning != WhileRunning() { try c.encode(whileRunning, forKey: .whileRunning) }
+        try c.encodeIfPresent(launcher, forKey: .launcher)
     }
 }

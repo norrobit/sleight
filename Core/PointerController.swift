@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// Pointer acceleration as the app sees it (PLAN §5.3): applies the setting through StateGuard,
-/// reports the live value for the menu, and notices when someone else changes it.
+/// Pointer acceleration as the app sees it (PLAN §5.3): applies a profile's setting through
+/// StateGuard, reports the live value for Settings, and notices when someone else changes it.
 ///
 /// Rule (decision A1, 2026-12-15): Sleight's setting only means something while it *differs*
 /// from the user's own value. Asking for the user's own value releases the hold, and the setting
@@ -53,14 +53,6 @@ final class PointerController {
         case .matchesSystem: return .system
         case .unavailable: return setting
         }
-    }
-
-    /// The setting that flips what the user feels now (for the menu toggle).
-    /// Nil if acceleration can't be read.
-    func settingForToggle() -> AccelerationSetting? {
-        refresh()
-        guard let live else { return nil }
-        return AccelerationSetting(live.toggled)
     }
 
     /// Puts the user's value back (quit). Safe to call when nothing is held.

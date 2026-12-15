@@ -317,3 +317,65 @@ Log (14:48–14:57): profiles applied and released on every switch to and from T
 ### Scripted (Claude, 2026-12-15)
 - [x] 94 unit tests pass (was 87; new: empty-name fallback, the broken line in config.json, the popover's search and details). New: unreadable profiles kept in place and as written, editing around them, one profile per app, row IDs that survive a rename, hand-made duplicates, "Same as Sleight" mapping, the CrossOver-game rule, profile on/off. Removed with forcing (GG1): the hold/release Game Mode tests; the restore tests now start from a leftover journal entry.
 - [x] Screenshots of the real window, light and dark, from a harness that loads the real views with a sample config in a temp folder and starts nothing.
+
+---
+
+## Phase 2e — The Game Mode launcher
+
+### Setup
+- Quit the running Sleight, build and run the new one (`xcodebuild -scheme Sleight -configuration Debug build`, or Xcode). Same certificate and path as before, so Device Control and Data Access shouldn't need granting again; if the menu says it's needed, grant it again (not a tap bug).
+- Your config has two cs2.exe profiles ("cs2" and "cs22"); only the first is used, so that's the one that learns and gets the launcher ("cs2 (Game Mode)"). Rename it first if you want "Counter-Strike 2 (Game Mode)".
+- Live log: `log stream --predicate 'subsystem == "com.eyeofgrimm.sleight"' --info`. The launcher logs under category `launcher`.
+
+### 1. Menu and Settings (reverse and acceleration left the menu)
+- [ ] The menu is: [status line if something's wrong] [Game Mode line while a Game Mode game runs] [Profile: … while a profile is in control], then Profiles…, Settings…, Quit Sleight. No Reverse Mouse Wheel or Pointer Acceleration.
+- [ ] Settings shows "Pointer acceleration" with macOS's value (On/Off) and "Change it in System Settings. A profile can set it for one app while that app is in front." Change it in System Settings, come back to Sleight: the value follows.
+- [ ] `config.json`'s `global.pointer` key is gone after the next change in Sleight. With no profile in control, acceleration is whatever System Settings says (Sleight holds nothing: no "Holding pointer acceleration" in the log).
+- [ ] The profile editor's acceleration pop-up starts with "Same as macOS"; the other two still say "Same as Sleight".
+
+### 2. Learning and making the launcher (steps 2–3, N2, K1, L1, O1)
+- [ ] Start CS2 from Steam's Play button. Within a few seconds: step 2 "Learned." (green); `config.json`'s cs2 profile gets a `"launcher"` block (bottle "Steam CS", the exe's Windows path, Steam's launch options, working folder, `"steamAppID": "730"`).
+- [ ] Step 3 turns green: "Launcher ready: cs2 (Game Mode)" / "You can drag it to the Dock." **Show in Finder** opens `~/Applications/Sleight/` with it selected. It has CS2's icon. The sidebar row shows CS2's icon too.
+- [ ] While this Steam-started CS2 runs, the menu's top line is "Game Mode Off: cs2" / "Started without its launcher." (second line grey); clicking it opens the Profiles window on cs2. The mouse icon stays outline.
+- [ ] Spotlight finds "cs2 (Game Mode)". It opens with no Gatekeeper prompt (tested in 3).
+
+### 3. Starting from the launcher, Steam not running (TT1, UU1, VV, HH2, A2)
+- [ ] Quit CS2 and Steam. Open the launcher. Sleight shows nothing extra; CrossOver opens and Steam's window shows; CS2 starts once Steam is ready (log: "Steam ready after N s").
+- [ ] Menu while CS2 runs: "Game Mode On: cs2" / "Started from its launcher." (second line green; both lines white while the pointer is on it, M3), then "Profile: cs2" while it's in front. The menu bar mouse is **filled**. The rocket shows in the menu bar as before.
+- [ ] The profile's mouse settings apply to the launcher-started CS2 (acceleration off while it's in front: log "Profile now: cs2").
+- [ ] Step 4: "Working. Checked ‹today›, with CrossOver 26.3 and macOS 27.2.1." (green).
+- [ ] Quit CS2: the mouse goes back to outline, the Game Mode line goes. The launcher doesn't stay listed as running.
+
+### 4. Steam already running
+- [ ] With Steam open and idle, open the launcher: CS2 starts within a few seconds.
+- [ ] Open the launcher while Steam is still starting (right after opening Steam yourself): the launcher waits for Steam, then starts CS2 (log shows the wait).
+
+### 5. Does the launcher need the Steam app ID? (open question)
+- [ ] Remove `"steamAppID": "730"` from the profile's `"launcher"` block in `config.json` and save (the launcher is rewritten; no notice). Quit CS2, open the launcher. Note what happens: CS2 starts with Game Mode On (the app ID isn't needed), or Steam restarts CS2 itself (menu shows "Game Mode Off"), or something else.
+- [ ] Put it back (add the line again, or start CS2 once from Steam: it's learned again).
+
+### 6. A launch the launcher stops (WW2, N1, notice click)
+- [ ] In `config.json`, change the launcher block's `"exe"` so the file doesn't exist (e.g. `cs2x.exe` at the end) and save. Open the launcher: CS2 doesn't start; a banner "cs2 wasn't started." / "Its Game Mode launcher can't find the game. You can still start it the usual way, without Game Mode."
+- [ ] Click the banner: the Profiles window opens on cs2. Step 4 is red: "Broken: the game can't be found (‹today›)."
+- [ ] Open the launcher again: another banner (R2: every launch while broken).
+- [ ] Start CS2 from Steam: the real exe is learned again, the launcher is rewritten. Then start from the launcher: step 4 back to "Working…".
+
+### 7. Sleight not running
+- [ ] Quit Sleight, open the launcher: Sleight starts (mouse icon appears) and CS2 starts. During play the menu shows "Game Mode On".
+
+### 8. Turning Game Mode off, renaming, on/off, deleting (ZZ1, K1, FF1, FF-b)
+- [ ] Rename the profile: the launcher is renamed (the old name goes to the Trash, the new one appears in `~/Applications/Sleight/`). A Dock icon you made for the old one may need re-adding.
+- [ ] Turn the profile off ("Use this profile"): the caption says the launcher still starts the game with Game Mode; the sidebar reads "Off · launcher still works". The launcher still gives Game Mode (rocket, filled mouse); the profile's mouse settings don't apply.
+- [ ] Turn Game Mode off: alert "Turn off Game Mode for cs2?" / "Its launcher, “cs2 (Game Mode)”, will be moved to the Trash." Cancel: nothing changes. Turn Off: the steps go, the launcher is in the Trash. The `"launcher"` block stays in `config.json`.
+- [ ] Turn Game Mode on again: steps 2–3 are green at once and the launcher is back.
+- [ ] Delete a profile with a launcher: the alert's second line names the launcher; Delete moves it to the Trash.
+- [ ] Break the JSON of another profile (typo) and save: no launcher is removed while that profile can't be read.
+
+### 9. Not testable on purpose
+- "Game Mode Not Working" during play (no Game Mode while front and fullscreen) and its banner at quit: needs a launcher macOS doesn't honour. Checked with unit tests and screenshots only.
+- "Steam didn't finish starting within 2 minutes": needs a Steam that never finishes. Unit-tested rule only.
+
+### Scripted (Claude, 2026-12-15)
+- [x] 132 unit tests pass (was 94): launcher bundle ID and names, Windows ↔ Mac paths, reading `argv` bytes, learning launch details (steam_appid.txt and appmanifest), Steam's ready rule, CrossOver's env output, shortcut matching for the icon, the launcher's Info.plist, which launchers are wanted, health (waiting / working / not checked / broken), every sentence, the fullscreen rule, matching a launcher-started game to its profile. Retired with the manual acceleration setting: 3 config tests.
+- [x] The real maker made a test launcher in the scratchpad: signed ad hoc, no quarantine flag, game keys and details in Info.plist, CS2's icon and Steam's shortcut found by their plist keys; a second sync skipped it (1 ms). Opened with a missing game it stopped and left a `gameMissing` report; with a missing bottle, `bottleMissing` (no bottle was created). Then unregistered and removed.
+- [x] Screenshots of the built views (editor steps in five states, the menu's three Game Mode lines, Settings, the turn-off alert), light and dark.

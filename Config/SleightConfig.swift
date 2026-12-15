@@ -45,29 +45,16 @@ struct SleightConfig: Codable, Equatable, Sendable {
         profileEntries.filter(\.isUnreadable).count
     }
 
+    /// Settings for every app. Pointer acceleration isn't one of them any more: it's set per
+    /// profile only, and everywhere else it's macOS's own setting (Grimm, 2026-12-15). An older
+    /// file's `"pointer"` key is ignored and dropped on the next save.
     struct Global: Codable, Equatable, Sendable {
         var scroll = Scroll()
-        var pointer = Pointer()
 
         init() {}
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             scroll = try c.decodeIfPresent(Scroll.self, forKey: .scroll) ?? Scroll()
-            pointer = try c.decodeIfPresent(Pointer.self, forKey: .pointer) ?? Pointer()
-        }
-    }
-
-    struct Pointer: Codable, Equatable, Sendable {
-        /// The menu's "Pointer Acceleration" toggle (decision A1, 2026-12-15): a Sleight setting,
-        /// applied while Sleight runs and restored when it quits.
-        var acceleration: AccelerationSetting = .system
-
-        init() {}
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            // An unknown value (typo, newer build) falls back to "don't touch", never to a guess.
-            let raw = try c.decodeIfPresent(String.self, forKey: .acceleration)
-            acceleration = raw.flatMap(AccelerationSetting.init(rawValue:)) ?? .system
         }
     }
 

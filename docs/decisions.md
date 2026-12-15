@@ -689,3 +689,146 @@ Still to confirm in the spikes: whether banners show over a fullscreen game in G
 - **RR1 · "Choose from Applications…" and "Type an exe name…" are plain buttons in the bottom row**, left of Cancel / Add Profile (Grimm, 2026-12-15, after the retest: as links they looked bad and unintuitive). Rejected: full-width buttons under the list (RR2), one "Other App" pop-up button (RR3).
 
 **Step 2d closed (Grimm, 2026-12-15):** the checklist in docs/testing.md passed; RR1 accepted from the screenshot. Next: 2e, the launcher.
+
+---
+
+## 2026-12-15 · Phase 2 · Step 2e: plan after GG1, and the spikes so far
+
+**2d's launcher architecture, adjusted for GG1 (Grimm approved, 2026-12-15).** Sleight no longer forces Game Mode, so:
+- Point 4 goes: a failed in-game check no longer forces Game Mode. It marks the launcher broken and notifies (Q1, R2); the game plays on without Game Mode.
+- Point 5 stays, minus forcing: a failed pre-flight starts the game through CrossOver's normal path, marks the launcher broken and notifies.
+- The check gets simpler: Sleight never sets `console_mode_changed` itself any more, so `= 1` while the launcher's game runs can only mean macOS gave the game Game Mode.
+
+Order: spikes (hard rule 8), then the build, then the UI and copy decisions brought to Grimm as options (menu line, notification text, how steps 3–4 show working / unverified / broken, re-learning, a launcher opened after its profile is gone).
+
+**Spike 5: a bundle Sleight writes and signs ad hoc (`spikes/adhoc-bundle/`).** macOS 27.2.1.
+- A bundle written by a program (executable written as bytes, Info.plist marked as a game), signed with `/usr/bin/codesign --force --sign -` and opened with `NSWorkspace.openApplication`: **opened at once, no prompt.** `spctl --assess` says "rejected", as it does for any ad hoc code; Gatekeeper only checks quarantined files at launch, so that's informational.
+- **`FileManager.copyItem` carries `com.apple.quarantine` across** (source marked as a downloaded file would be), and re-signing doesn't remove it. A quarantined ad hoc launcher would be blocked by Gatekeeper. Reading the bytes and writing a new file carries no flag.
+- Every file the process wrote also got `com.apple.provenance` (macOS's own tag for files an app writes). It's not a quarantine flag and didn't stop anything.
+- `/usr/bin/codesign` ships with macOS, so ad hoc signing doesn't need Xcode.
+
+**Decision (follows from spike 5):** Sleight writes the launcher's executable by reading the embedded helper's bytes and writing a new file, never by copying the file, so a downloaded Sleight's quarantine flag can't reach the launcher.
+
+**Spikes 2 and 3, first half (dry run, no game; `spikes/launcher-probe/`).** The probe is its own ad hoc app with no permissions, like Sleight (`CGPreflightScreenCaptureAccess()` = false).
+- Spike 2: `sysctl(KERN_PROCARGS2)` reads another same-user process's exec path, arguments and full environment, and `proc_pidinfo(PROC_PIDVNODEPATHINFO)` its working folder, **also for a process with hardened runtime** (tried on Sleight). Whether Wine leaves a game's arguments readable (it rewrites the process name in memory) is for the CS2 session.
+- Spike 3: without Screen Recording, `CGWindowListCopyWindowInfo` gives each window's owner, layer and bounds, not its title. **On a notched screen, size alone can't tell fullscreen from maximised:** a native fullscreen window sat at y=33, height 923 (display 1470×956, safe-area top 32); an ordinary maximised window sat at y=34, height 922. An exact "window = display" rule misses native fullscreen; a tolerant one also catches maximised windows. In fullscreen, Finder's desktop window leaves the list and a notch-strip window (`MenuBarAgent`, layer 25) appears; the menu bar's window stays listed. Both are undocumented. Which rule Sleight uses waits for what CS2's own window looks like.
+
+**Still to run, in one CS2 session (step sheet: `spikes/launcher-probe/README.md`):** spike 1 (what NSWorkspace reports for the launcher's process after it execs into the game), spike 2 on a Steam-started CS2, spike 3 on CS2's real window, spike 4 (the Phase 0 launcher with Steam not running), and spike 6 (a banner over the fullscreen game).
+
+**CS2 session, first try (Grimm, 2026-12-15): the Phase 0 launcher failed with Steam not running.** Logs: `~/Library/Logs/sleight-spike-launcher.log`, `sleight-spike-probe.log`, Steam's `logs/console_log.txt` in the bottle.
+- **Spike 4:** the launcher did start Steam (`-silent`, so Grimm saw no window), but "web helpers up + 8 s" sent CS2 off 12 s in; Steam logged "System startup time: 26.57 seconds", 16 s later. CS2 quit within 4 s with an error. Grimm's second try came while Steam was still starting; the launcher saw `steam.exe` and didn't wait. **Waiting only for Steam's process is not enough.**
+- **Steam started by the launcher made the launcher look alive:** the launcher's process was gone, but macOS listed it as "exited-with-subordinates" (Grimm: "the launcher keeps running in the background"), because Wine's server and Steam were its child processes.
+- **Spike 1 (from the few seconds CS2 ran):** after the exec, NSWorkspace reports the process as the **launcher**: name "CS2 Launcher B", the launcher's bundle ID and bundle URL, executable `wineloader` (in `winetemp-…`), activation policy regular. **Not `cs2.exe`**, so today's matching by exe name misses a launcher-started game: Sleight must also match the launcher's bundle ID (acceleration and scroll included). It appeared in `runningApplications` ~4 s after the exec, not at launch.
+- **Spike 2 (same process):** `argv` is readable: `argv[0]` the game's Windows path, then the arguments (`-steam -nojoy -novid -high`). The working folder is readable (the bottle path plus the game's `bin/win64`). **The environment read back empty** (0 entries); Wine seems to reuse that memory. Whether a Steam-started CS2 is the same: run B.
+- Game Mode (`console_mode_changed` and `fullscreen_gaming_session_changed`) read 1 about 2 s after the exec, before CS2 had a window.
+
+**Spike launcher changed for the rerun:** Steam is opened through CrossOver's own "Steam (Steam CS)" shortcut with `open` (LaunchServices), so it's not the launcher's child and CrossOver handles it as usual (Grimm: CrossOver's own game shortcuts open CrossOver too). Before CS2 starts, the launcher waits, even when Steam is already running, for two candidate "ready" signals and logs when each arrives: (a) `HKCU\Software\Valve\Steam\ActiveProcess` `ActiveUser` ≠ 0, read through `wine reg query` (~0.4 s; asked only once `steam.exe` runs, so it never starts Wine's server itself); (b) a new "System startup time" line in Steam's console log. Note: CrossOver and Steam write `\r\n` line ends, which Swift counts as one character: split on `isNewline` / `isWhitespace`, never on `"\n"`.
+
+**CS2 session, second try (Grimm, 2026-12-15): the launcher works with Steam not running.** CS2 opened normally; Grimm saw the rocket icon; no Game Mode notification (as in Phase 0: Apple's agent withdraws it).
+- **Spike 4 answered:** opening CrossOver's "Steam (Steam CS)" shortcut through LaunchServices also opened CrossOver itself, as its own shortcuts do. Steam's window showed. CS2 started cleanly once Steam was ready, and after CS2 quit the launcher no longer showed as running (no "exited-with-subordinates").
+- **Ready signals:** (a) `ActiveUser` ≠ 0 came **4.5 s** after opening Steam, far too early (the value seems to be left from the previous Steam session); (b) Steam's "System startup time" line came at **20.4 s**, and CS2 started fine after it. **Signal (a) can't be trusted alone; (b) worked.** (b) is an undocumented log line, so the real launcher needs a fallback (a time limit) and must count a missed signal as a pre-flight problem, not wait forever.
+- **Spike 1 confirmed** over CS2's whole 74 s run: the process stays "CS2 Launcher B" (launcher bundle ID, executable `wineloader`) throughout. Also: `proc_pidpath` once returned `gameoverlayui64.exe`, another hard link to the same Wine loader in `winetemp-…`, so **a Wine process's file path doesn't say which game it is**; its `argv[0]` does.
+- **Spike 2:** the environment again read back empty; `argv` and the working folder were readable.
+- **Spike 3, the real window:** CS2 in fullscreen has **one window on layer 26** (above the menu bar, 24), exactly the display (1470×956 at 0,0, notch area included), owned by the game's process. A maximised ordinary window is on layer 0 with its top at y=34. So **"the front app has a window exactly the size of a display, on any layer from 0 up" tells CS2's fullscreen apart from maximised**, at least on this setup. Windowed CS2 not yet seen.
+- **Spike 6 not tested yet:** the probe only looked at layer-0 windows, so it never counted CS2 as fullscreen and never posted its banner. Fixed (any layer from 0 up); rerun pending.
+- `console_mode_changed` went to 0 about 10 s after CS2 left the front and back to 1 when it returned (Apple's hysteresis, as in Phase 0).
+
+**CS2 session, last runs (Grimm, 2026-12-15): spikes 1–5 answered, 6 answered for the launcher's case.**
+- **Spike 4, Steam already running:** the ready wait passed at once (both signals already there), CS2 started fine.
+- **Spike 6, a banner over the fullscreen game:** the probe posted its test notification 10 s after CS2 was front, fullscreen and in Game Mode (`add` returned no error). **Grimm saw nothing.** `getDeliveredNotifications` listed 0 at +2 s and +6 s and 1 at +15 s. So macOS accepted it, but it didn't show as a banner over CS2, whose window sits on layer 26, above where banners usually draw (not checked which), or held back while the game was in front. **Q1's premise, a banner over the game, doesn't hold.** How a broken launcher is reported instead goes to Grimm as options before 2e's UI is built.
+- **Spike 3:** CS2's fullscreen window was exactly the display on layer 26 every time it was front. During the display-mode change it briefly showed as 1470×984 at y = −28, then once as the full display on layer 0 for about a second; windowed CS2 at the display's own size would match "exactly the display" too. **Rule for 2e: front and fullscreen = the front app has a window exactly a display's size, on any layer from 0 up.** Caveat noted: a game windowed at exactly the display size would count, which could mark a launcher broken wrongly. The check should allow for that, e.g. look again before calling it broken.
+- **Game Mode signals, read without Xcode or any permission:** `fullscreen_gaming_session_changed` = 1 the whole time a recognised game runs, front or not, and 0 when it quits; `console_mode_changed` = 1 while the game is front, back to 0 about 15 s after it leaves the front (Apple's hysteresis), 1 again at once on return. **For a Steam-started CS2 both stayed 0** while it was front and fullscreen: no Game Mode without the launcher, as decided in GG1. So `fullscreen_gaming_session_changed` = 1 with the launcher's game running is the signal for HH2's filled icon and for the post-launch check.
+- **Spike 2, CS2 started by Steam's Play button:** `NSRunningApplication` shows `cs2.exe`, no bundle ID (as in Phase 0). `argv` is readable: `argv[0]` the Windows path, then the Steam launch options (`-steam -nojoy -novid -high`). The working folder is readable and is the game's **root** (`…/Counter-Strike Global Offensive`), not `bin/win64` as the Phase 0 launcher used. **The environment reads back empty, as for the launcher's process: `WINEPREFIX` and `SteamAppId` can't be learned from it.** What can stand in: the bottle is the working folder's path up to `/drive_c/`; the Steam app ID is in `steam_appid.txt` beside CS2's exe (`730`), or in the `appmanifest_<id>.acf` whose `installdir` is the game's folder under `steamapps/common/` (CS2: `appmanifest_730.acf`, installdir "Counter-Strike Global Offensive"). Which of these Sleight uses, or whether the launcher needs the app ID at all, is decided before building (N2's details).
+- **Not a bug: Sleight's menu bar mouse stayed outline** while CS2 ran from the launcher (Grimm). The filled icon (HH2) is part of the 2e build; 2d left it outline. Also per spike 1, Sleight's CS2 profile (matched by `cs2.exe`) does **not** apply to a launcher-started CS2 yet.
+
+- **Spike 6, where it went (Grimm):** the test notification was in **Notification Center** afterwards. So macOS delivers a notification posted during fullscreen CS2, but straight to Notification Center, with no banner on screen.
+
+**Spikes for 2e are done.** Next: the open questions and UI choices go to Grimm as options, then the build.
+
+---
+
+## 2026-12-15 · Phase 2 · Decisions for step 2e: launcher behaviour (Grimm)
+
+After the spikes. Wording, the menu line and how the editor's steps show working / unverified / broken come next, as mockups.
+
+**SS1 · A launcher found broken during play is announced when the game quits** (amends Q1): one banner right after quitting, which can be seen; while the game runs, Sleight's menu shows the problem (M1). Why: spike 6 showed a notification posted during fullscreen CS2 goes straight to Notification Center with no banner. Problems found **before** the game starts (pre-flight) still post a banner at once: nothing covers the screen then. R2 stands: every launch while broken gets its notice. Rejected: at once and again at quit (two notices for one problem), at once only (unseen during play).
+
+**TT1 · The launcher starts Steam through CrossOver's own shortcut for the bottle** (e.g. "Steam (Steam CS)", opened by LaunchServices), so Steam's window shows and CrossOver opens, as with CrossOver's own game shortcuts. Why: Steam then belongs to CrossOver, not the launcher (a launcher-started Steam made the launcher look alive after quitting), and a Steam login prompt can be seen. Rejected: a hidden, silent Steam started by the launcher.
+
+**UU1 · Nothing extra from Sleight while the launcher waits for Steam:** Steam's own window shows it's starting; the game follows when it's ready. Rejected: a menu line, a launcher progress window.
+
+**VV · Steam not ready in 2 minutes: the launcher doesn't start the game.** It gives up, marks the launcher broken ("Steam's ready signal wasn't found") and posts a banner. The ready signal is Steam's "System startup time" log line (spike 4); the registry's `ActiveUser` came far too early. Rejected: starting anyway after 60 s or 2 minutes; a 60 s limit (Grimm chose patience for slow Steam starts with updates or a login).
+
+**WW2 · Any failed pre-flight stops the launch** (supersedes 2d architecture point 5, "start the game through CrossOver's normal path"): CrossOver missing or moved, the bottle or the game's exe not found, CrossOver not giving the bottle's settings, Steam not ready in time. The launcher doesn't start the game, marks itself broken with the reason and posts a banner. Steam's Play button (or CrossOver's own shortcut) still starts the game, without Game Mode. Why: the launcher never plays without Game Mode by surprise. Rejected: starting through CrossOver's normal path on those failures (WW1).
+
+**Technical calls from the spikes, for Grimm's review (not visual):**
+- A launcher-started game is matched by **the launcher's bundle ID** as well as the exe name, so the profile's mouse settings apply to it (spike 1).
+- **Front and fullscreen** = the front app has a window exactly a display's size, on any layer from 0 up (spike 3), compared with the display's size at the time of the check (so a real display-mode change follows); the post-launch check looks twice before calling a launcher broken, for a game windowed at exactly the display's size. **Measured only for CS2 in fullscreen windowed at the display's own size** (Grimm's setting: 1470 × 956, `fullscreen 0`, `nowindowborder 1`). Other resolutions and true fullscreen weren't tested (Grimm: not needed). If CrossOver letterboxes a different aspect ratio, the rule would likely say "not fullscreen", so that session isn't judged and the launcher stays unverified: a missed confirmation, never a false "broken".
+- **Game Mode on** = `fullscreen_gaming_session_changed` = 1 while the launcher's game runs (spike 6 runs); used for the check and for HH2's filled icon.
+- **Learning from a normal run (N2):** the Windows path and launch options from `argv`, the working folder as is (the game's root for CS2), the bottle from the working folder's path up to `/drive_c/` (the environment reads back empty, spike 2).
+- The launcher's executable is written as bytes, never copied (spike 5).
+- Still open: whether the launcher needs the Steam app ID at all (Phase 0 set `SteamAppId`/`SteamGameId` so CS2 attached to the running Steam instead of relaunching), and if so whether it comes from `steam_appid.txt` or Steam's `appmanifest`.
+
+## 2026-12-15 · Phase 2 · Decisions for step 2e: menu, editor, notices (Grimm, from the mockups)
+
+Mockups: real NSMenus and the app's own step rows, rendered in a scratch harness (light and dark).
+
+**A2 · While a profile's game runs, the menu's top line names its Game Mode state and can be clicked:** "Game Mode On: ‹profile›" / subtitle "Started from its launcher."; "Game Mode Not Working: ‹profile›" / "macOS didn't turn it on. Click for details."; "Game Mode Off: ‹profile›" / "Started without its launcher." (a launcher profile's game started from Steam). Clicking opens the profile in the Profiles window. Uses `NSMenuItem.subtitle` (macOS 14.4+; on 14.0–14.3 the subtitle is left out). Item symbols were tried and don't show beside a subtitle on macOS 27, so none. The menu bar mouse is filled while Game Mode is on (HH2). Rejected: grey unclickable lines with the reason on a second line (A1).
+
+**B1 · The launcher's state is step 4's status line** in the profile editor: green "Working. Checked ‹date›, with CrossOver ‹v› and macOS ‹v›."; grey "Not checked: CrossOver was updated to ‹v› since. Start the game from the launcher to check it." (or macOS); red "Broken: ‹reason› (‹date›). The launcher may need an update." Step 3 reads "Launcher ready: ‹name› (Game Mode)" / "You can drag it to the Dock." with Show in Finder, as in the approved mockup. Rejected: a separate "Launcher" row above the steps (B2: says it twice), the steps folding away once set up (B3: moves away from P2).
+
+**N1 · Notices say what happened, then what can still be done:**
+- Before the game starts (WW2, not started): title "‹profile› wasn't started." Body: "Its Game Mode launcher ‹reason›. You can still start it from Steam, without Game Mode." (e.g. "can't find CrossOver").
+- After play (SS1, sent at quit): title "‹profile› had no Game Mode." Body: "macOS didn't turn it on this time. The launcher may need an update."
+- Reasons, in the same plain words everywhere (notice, menu, step 4): CrossOver can't be found; the bottle "‹bottle›" can't be found; the game can't be found; CrossOver changed in a way the launcher doesn't understand yet; Steam didn't finish starting within 2 minutes; the game didn't start inside the launcher; macOS didn't turn on Game Mode.
+Rejected: launcher-first titles (N2), a short form (N3).
+
+**Clicking a notice opens that profile in the Profiles window** (Grimm agreed).
+
+**Reverse Mouse Wheel and Pointer Acceleration leave the menu; they live in Settings only (Grimm).** Supersedes 2a's B1 (the menu item) and E1's greyed menu items; E1's "Profile: ‹name›" line stays. **Drops PLAN Goal 4** ("one click in the menu bar to toggle acceleration"). Settings has "Reverse mouse wheel" today but no acceleration switch, so one is added there (A1's setting stays: saved in the config, held while Sleight runs, restored on quit). Decided (Grimm):
+- **XX1 · Settings gets a "Pointer acceleration" pop-up: Same as macOS / On / Off**, like the profile editor's pop-ups (Z1). "Same as macOS" (the default, config `"system"`) means Sleight leaves acceleration alone. Rejected: an on/off switch (XX2: no way back to leaving it to macOS).
+- **YY1 · While a profile sets reverse or acceleration, Settings still shows the user's own setting, editable, with a grey note under it:** "‹profile›'s profile sets this while the game is in front." The change applies once that app leaves the front. Rejected: greyed out showing what's in effect (YY2, E1's menu style).
+
+**Changed the same day (Grimm, on second thought): pointer acceleration is set only in profiles.** Supersedes XX1, YY1 and 2a's A1 (the manual acceleration setting). To set it for everything, use System Settings. Settings keeps a **read-only line, "Pointer acceleration" with macOS's current value (On / Off), and a short note under it that points to System Settings** (no path, per the Phase 1 rule). There's no switch or pop-up for it in Sleight's menu or Settings any more. The config's `global.pointer.acceleration` is no longer read; a file that has it loads fine and the key is dropped on the next save. With no manual setting, a profile that leaves acceleration out leaves macOS's value alone.
+- Follows from it: the profile editor's acceleration pop-up reads **"Same as macOS" / On / Off** (it said "Same as Sleight", and there's no Sleight setting to follow now). The other pop-ups keep "Same as Sleight".
+- YY1 isn't built: while Sleight's Settings window is open, Sleight is the app in front, so no game's profile is in effect and the note could never show.
+
+**ZZ1 · Turning Game Mode off when the game has a launcher asks first:** "Turn off Game Mode for ‹profile›?" / "Its launcher, “‹profile› (Game Mode)”, will be moved to the Trash." / **Turn Off** (destructive) and Cancel. The delete-profile alert gets the same second line when there's a launcher. Rejected: "Move the launcher to the Trash?" (ZZ2).
+
+**N1 for games not on Steam:** the not-started notice says "You can still start it the usual way, without Game Mode." **for every game**, Steam or not (Grimm). One wording everywhere.
+
+---
+
+## 2026-12-15 · Phase 2 · Step 2e built (Game Mode launcher), awaiting Grimm's test pass
+
+**Verified before use (hard rule 8):**
+- **A missing bottle:** `wine --bottle "<missing>" --no-update --ux-app /usr/bin/env` exits 1 and prints "bottle '…' not found in …" (CrossOver 26.3). No dialog, nothing created. The launcher reads that as "the bottle can't be found".
+- **Steam's ready rule, refined from spike 4:** every Steam session in `console_log.txt` starts with a "Client version:" line, so "ready" = the newest "System startup time" line comes after the newest "Client version" line (a Steam that's still starting has a newer session start), and, when the launcher opened Steam itself, is stamped no earlier than that. Fixes the first-try failure where a launcher opened mid-start didn't wait.
+- **CrossOver's shortcut apps name their bottle and program in Info.plist** (`CXHelperAppBottleName`, `CXOriginalMenuName`, `CrossOverHelperCommand`), so the launcher finds "Steam (‹bottle›)" and Sleight finds the game's own shortcut (for its icon) by those keys, not by folder names. The game's shortcut is the one whose `.url` opens `steam://rungameid/‹app ID›`, or whose `.lnk` holds the exe's name.
+
+**Built:**
+- `LaunchKit/` (shared by the app, the tests and the launcher): `LaunchDetails` (the profile's `"launcher"` block and the launcher's Info.plist), `LauncherProblem`, `LauncherReport` (file + distributed notification), Windows ↔ Mac paths, `SteamLog`, `CrossOverShortcut`.
+- `Launcher/main.swift`: the `SleightLauncher` target, embedded in `Contents/Helpers/`. Starts Sleight if needed; pre-flight (CrossOver, bottle, CrossOver's environment, the exe); for a Steam game opens Steam through CrossOver's shortcut if it isn't running and waits up to 2 minutes; then execs Wine's loader on the game in its own process. Any failure: no game, a report, exit.
+- `Core/`: `LauncherIdentity`, `ProcessReader` (argv via `KERN_PROCARGS2`, working folder), `LaunchLearner`, `LauncherMaker` (writes bytes, never copies; ad hoc signing; LaunchServices registration; rename and Trash; rewrite when details or the helper change, by a fingerprint in Info.plist), `LauncherHealth` + `launchers.json`, `GameModeSignal`, `FullscreenCheck`, `LauncherText`, `LauncherSupervisor` (learn, sync, check, reports, menu lines, icon). ProfileEngine matches a launcher's bundle ID to its game's profile.
+- App: the menu (A2 lines, filled icon, no setting toggles), notices and their click, Settings' read-only acceleration line, editor steps 2–4 (B1), ZZ1, the delete alert's launcher line, "Off · launcher still works".
+- The manual acceleration setting is gone (see the change above). 132 unit tests (was 94).
+
+**Made during the build, not decided beforehand (for Grimm to confirm or change):**
+- Settings' note: "Change it in System Settings. A profile can set it for one app while that app is in front."; the value reads "Unavailable" if it can't be read. Placed at the end of the first group.
+- Step 3 when the launcher can't be written: red "Couldn't be made." (details in the log).
+- Two problems not in N1's list: **"CrossOver's Steam shortcut for the bottle “‹bottle›” can't be found"** (a Steam game whose bottle has no Steam shortcut: TT1 opens Steam only through it) and the not-started wording for each reason ("Its Game Mode launcher can't find CrossOver / can't find the bottle “…” / can't find the game / doesn't understand this version of CrossOver yet / can't find CrossOver's Steam shortcut… / didn't see Steam finish starting within 2 minutes / couldn't start the game").
+- Step 4's "The launcher may need an update." only follows reasons where the launcher may be behind (CrossOver changed, the game didn't start, no Game Mode), not missing CrossOver/bottle/game/Steam.
+- "Not checked" when both changed: "Not checked: CrossOver and macOS were updated since. Start the game from the launcher to check it." A broken launcher also reads "not checked" after an update (it may be fixed).
+- "Game Mode Off: ‹profile›" shows only once the launcher exists (before that, step 2's first run would otherwise read "started without its launcher" for a launcher that doesn't exist yet).
+- "Game Mode On" needs the signal to be on; in the moment before it is, a launcher game has no menu line.
+- A Windows game's sidebar icon is its launcher's (the game's icon, O1) once the launcher exists.
+- Turning Game Mode off keeps the learned details in config.json, so turning it on again makes the launcher at once.
+- Notices are also shown while Sleight's own window is in front (macOS hides them by default for the active app).
+- A launcher's report older than 10 minutes (Sleight wasn't running and couldn't be started) is recorded on step 4 but gets no banner.
+- Re-learning on every normal start (K1) overwrites a hand edit of the `"launcher"` block once the game is started from Steam again.
+
+**Known limits:** "no Game Mode" is judged from a system-wide signal, so another recognised game running at the same time would make a broken launcher read as working. The fullscreen rule is measured for CS2 at Grimm's settings only.
+
+### 2026-12-15 · 2e follow-up (Grimm): menu colour M3, Settings S1
+- **M3:** the menu's Game Mode line keeps a black title; its second line is coloured: green "Started from its launcher." (on), red "macOS didn't turn it on. Click for details." (not working), grey "Started without its launcher." (off). While the pointer is on the line, both lines turn white (the menu's highlighted text colour), so red and green never sit on the blue highlight. Built as one two-line styled title instead of `subtitle`, which can't be coloured; side effect: the second line now also shows on macOS 14.0–14.3. Rejected: M1 (red title), M2 (red second line only).
+- **S1:** Settings stays as built: no note naming profiles. Rejected: S2 (name the profiles that set their own value), S3 (a general note under each setting). YY1 stays unbuilt.

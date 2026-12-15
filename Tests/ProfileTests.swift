@@ -20,11 +20,10 @@ private func profile(_ name: String, exe: String? = nil, bundle: String? = nil,
 @Suite("ProfileEngine")
 struct ProfileEngineTests {
     @Test func noProfileMeansGlobalSettings() {
-        var config = SleightConfig()
-        config.global.pointer.acceleration = .off
+        let config = SleightConfig()
         let effective = ProfileEngine.resolve(config, front: safari)
         #expect(effective.profileName == nil)
-        #expect(effective.acceleration == .off)
+        #expect(effective.acceleration == .system)   // macOS's own: Sleight has no setting for it
         #expect(effective.reverse == true)
         #expect(!effective.enforceAcceleration)
         #expect(!effective.profileSetsAcceleration && !effective.profileSetsReverse)
@@ -35,6 +34,17 @@ struct ProfileEngineTests {
         config.profiles = [profile("CS2", exe: "CS2.EXE", acceleration: .off)]
         #expect(ProfileEngine.resolve(config, front: cs2).profileName == "CS2")
         #expect(ProfileEngine.resolve(config, front: safari).profileName == nil)
+    }
+
+    /// Spike 1: a game started from its launcher shows up as the launcher (its bundle ID,
+    /// executable `wineloader`), and the game's profile must still apply.
+    @Test func matchesTheGamesLauncher() {
+        var config = SleightConfig()
+        config.profiles = [profile("CS2", exe: "cs2.exe", acceleration: .off)]
+        let launched = FrontApp(bundleID: "com.eyeofgrimm.sleight.launcher.cs2-exe", executableName: "wineloader")
+        #expect(ProfileEngine.resolve(config, front: launched).profileName == "CS2")
+        let other = FrontApp(bundleID: "com.eyeofgrimm.sleight.launcher.other-exe", executableName: "wineloader")
+        #expect(ProfileEngine.resolve(config, front: other).profileName == nil)
     }
 
     @Test func matchesBundleIDIgnoringCase() {
@@ -54,11 +64,10 @@ struct ProfileEngineTests {
 
     @Test func leftOutSettingsFollowGlobal() {
         var config = SleightConfig()
-        config.global.pointer.acceleration = .on
         config.global.scroll.reverseWheel = true
         config.profiles = [profile("CS2", exe: "cs2.exe", smooth: false)]
         let effective = ProfileEngine.resolve(config, front: cs2)
-        #expect(effective.acceleration == .on)          // manual setting
+        #expect(effective.acceleration == .system)      // left alone
         #expect(effective.reverse == true)              // global
         #expect(effective.smooth == false)              // profile
         #expect(!effective.profileSetsAcceleration)
@@ -66,9 +75,8 @@ struct ProfileEngineTests {
         #expect(effective.profileSetsSmooth)
     }
 
-    @Test func profileOverridesManualAcceleration() {
+    @Test func profileSetsAcceleration() {
         var config = SleightConfig()
-        config.global.pointer.acceleration = .on
         config.profiles = [profile("CS2", exe: "cs2.exe", acceleration: .off)]
         let effective = ProfileEngine.resolve(config, front: cs2)
         #expect(effective.acceleration == .off)

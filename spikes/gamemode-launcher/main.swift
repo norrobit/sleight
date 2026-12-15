@@ -81,22 +81,69 @@ func execReplacing(_ path: String, _ args: [String], env: [String: String]) -> N
     exit(1)
 }
 
-// MARK: - 1. Make sure CrossOver's Steam is running
+// MARK: - 1. Make sure CrossOver's Steam is running, and ready
 
-func ensureSteam() {
-    if countProcesses(endingWith: #"\steam.exe"#) > 0 {
-        log("Steam already running")
-        return
+// 2e spike 4 (2026-12-15). First run showed two problems with the Phase 0 version:
+//   - Steam started by this launcher became its child: macOS then listed the launcher as
+//     "exited-with-subordinates" (still running) after the game quit. So Steam is now opened
+//     through CrossOver's own Steam app, by LaunchServices (`open`), outside our process tree.
+//   - "Web helpers up + 8 s" was far too early (Steam took ~27 s; CS2 quit at once). So we
+//     now wait for two candidate signals and log when each arrives, to learn which to trust:
+//       a. HKCU\Software\Valve\Steam\ActiveProcess ActiveUser != 0 (Steam's logged-in user);
+//       b. a new "System startup time" line in Steam's console_log.txt.
+//     Both are waited for even when Steam is already running (it may still be starting).
+
+let crossOverSteamApp = FileManager.default.homeDirectoryForCurrentUser
+    .appendingPathComponent("Applications/CrossOver/Steam/Steam (Steam CS).app").path
+let steamConsoleLog = FileManager.default.homeDirectoryForCurrentUser
+    .appendingPathComponent("Library/Application Support/CrossOver/Bottles/\(bottle)/drive_c/Program Files (x86)/Steam/logs/console_log.txt").path
+
+/// ActiveUser from the bottle's live registry, through CrossOver (~0.4 s). Only asked once a
+/// steam.exe runs, so this never starts Wine's server itself (which would make it our child).
+func steamActiveUser() -> UInt64? {
+    let out = run(crossOverWine, ["--bottle", bottle, "--no-update", "reg", "query",
+                                  #"HKCU\Software\Valve\Steam\ActiveProcess"#, "/v", "ActiveUser"])
+    // CrossOver prints Windows line ends (\r\n), which Swift counts as one character, so split
+    // on any whitespace rather than on "\n".
+    guard let hex = out.split(whereSeparator: \.isWhitespace).first(where: { $0.hasPrefix("0x") }) else { return nil }
+    return UInt64(hex.dropFirst(2), radix: 16)
+}
+
+/// Lines in Steam's console log saying startup finished, by their own timestamp text.
+func steamStartupLines() -> [String] {
+    guard let text = try? String(contentsOfFile: steamConsoleLog, encoding: .utf8) else { return [] }
+    return text.split(whereSeparator: \.isNewline).filter { $0.contains("System startup time") }.map(String.init)
+}
+
+func ensureSteamReady() {
+    let startupLinesBefore = steamStartupLines().count
+    let wasRunning = countProcesses(endingWith: #"\steam.exe"#) > 0
+    if wasRunning {
+        log("Steam already running (still waiting for ready signals)")
+    } else {
+        log("Steam not running: opening CrossOver's Steam app through LaunchServices")
+        run("/usr/bin/open", ["-g", crossOverSteamApp])
     }
-    log("Steam not running: starting it quietly")
-    run(crossOverWine, ["--bottle", bottle, "--no-wait", steamExe, "-silent"], wait: false)
-    // "Ready" heuristic for the spike: Steam's web helpers are up, then a short grace period.
-    let deadline = Date().addingTimeInterval(120)
-    while Date() < deadline, countProcesses(endingWith: "steamwebhelper.exe") < 2 {
+    let t0 = Date()
+    var activeUserAt: TimeInterval?
+    var startupLineAt: TimeInterval?
+    while Date().timeIntervalSince(t0) < 180 {
+        let elapsed = Date().timeIntervalSince(t0)
+        if countProcesses(endingWith: #"\steam.exe"#) > 0 {
+            if activeUserAt == nil, let user = steamActiveUser(), user != 0 {
+                activeUserAt = elapsed
+                log(String(format: "signal a: ActiveUser != 0 after %.1f s", elapsed))
+            }
+        }
+        // If Steam was already up before we came, its startup line is already in the log.
+        if startupLineAt == nil, steamStartupLines().count > startupLinesBefore || (wasRunning && startupLinesBefore > 0) {
+            startupLineAt = elapsed
+            log(String(format: "signal b: startup line after %.1f s: %@", elapsed, steamStartupLines().last ?? "?"))
+        }
+        if activeUserAt != nil, startupLineAt != nil { break }
         Thread.sleep(forTimeInterval: 1)
     }
-    Thread.sleep(forTimeInterval: 8)
-    log("Steam assumed ready (web helpers: \(countProcesses(endingWith: "steamwebhelper.exe")))")
+    log("ready wait done after \(Int(Date().timeIntervalSince(t0))) s: a=\(activeUserAt.map { "\($0)" } ?? "never") b=\(startupLineAt.map { "\($0)" } ?? "never")")
 }
 
 // MARK: - 2. Become the game
@@ -114,7 +161,7 @@ func bottleEnvironment() -> [String: String] {
 
 let variant = Bundle.main.object(forInfoDictionaryKey: "SleightVariant") as? String ?? "A"
 log("launcher start, variant \(variant), bundle \(Bundle.main.bundleIdentifier ?? "?")")
-ensureSteam()
+ensureSteamReady()
 
 var env = ProcessInfo.processInfo.environment
 env["SteamAppId"] = steamAppID    // lets the game attach to the running Steam

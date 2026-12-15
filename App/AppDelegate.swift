@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: SettingsWindowController?
     private var profilesWindow: ProfilesWindowController?
     private var onboardingWindow: OnboardingWindowController?
+    private var notices: LauncherNotices?
     private var signalSources: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -17,12 +18,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settingsWindow = SettingsWindowController(model: model)
         let profilesWindow = ProfilesWindowController(model: model, notifications: NotificationPermission())
         let onboardingWindow = OnboardingWindowController(model: model)
+        // A game's profile, opened from its menu line or a notice (2e, A2 and N1).
+        let openProfile: (String) -> Void = { [weak model] exe in
+            guard let model else { return }
+            if let row = model.rowID(forExe: exe) {
+                profilesWindow.show(selecting: row)
+            } else {
+                profilesWindow.show()
+            }
+        }
+        let notices = LauncherNotices(openProfile: openProfile)
+        model.launchers.onNotice = { notices.post($0) }
         statusMenu = StatusMenuController(
             model: model,
             openSettings: { settingsWindow.show() },
             openProfiles: { profilesWindow.show() },
-            openOnboarding: { onboardingWindow.show() }
+            openOnboarding: { onboardingWindow.show() },
+            openProfile: openProfile
         )
+        self.notices = notices
         self.model = model
         self.settingsWindow = settingsWindow
         self.profilesWindow = profilesWindow

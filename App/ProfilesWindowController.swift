@@ -11,6 +11,8 @@ import SwiftUI
 final class ProfilesWindowController {
     private let model: AppModel
     private let notifications: NotificationPermission
+    /// Lets the menu and notices open the window on one profile (2e, A2 and N1).
+    private let navigator = ProfilesNavigator()
     private var window: NSWindow?
 
     init(model: AppModel, notifications: NotificationPermission) {
@@ -24,8 +26,14 @@ final class ProfilesWindowController {
         WindowPresenter.bringToFront(window)
     }
 
+    /// Opens the window with this profile selected.
+    func show(selecting rowID: String) {
+        navigator.requested = rowID
+        show()
+    }
+
     private func makeWindow() -> NSWindow {
-        let view = ProfilesView(model: model, notifications: notifications)
+        let view = ProfilesView(model: model, notifications: notifications, navigator: navigator)
         let hosting = NSHostingController(rootView: view)
         let window = NSWindow(contentViewController: hosting)
         window.title = "Profiles"
@@ -38,4 +46,11 @@ final class ProfilesWindowController {
         window.setFrameAutosaveName("Profiles")   // reopens where the user left it
         return window
     }
+}
+
+/// A request from outside the window to select a profile.
+@MainActor
+@Observable
+final class ProfilesNavigator {
+    var requested: String?
 }

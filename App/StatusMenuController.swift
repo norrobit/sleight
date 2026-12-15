@@ -1,37 +1,42 @@
 import AppKit
 
-/// The menu bar icon and its menu (decided 2026-12-14):
+/// The menu bar icon and its menu (decided 2026-12-14, changed 2026-12-15):
 ///   [status line, only when something's wrong]
+///   [Game Mode On / Not Working / Off: ‹profile›, with a second line, while a Game Mode game runs (2e, A2, M3)]
 ///   [Profile: ‹name›, only while a profile is in control (2b, decision E1)]
-///   Reverse Mouse Wheel ✓
-///   Pointer Acceleration ✓   (2a, decision B1: checked = acceleration on, as in System Settings)
 ///   Profiles…                (2d)
 ///   Settings…
 ///   [Debug builds: Kill Tap, Stall Next Scroll]
 ///   Quit Sleight
 ///
-/// The menu is rebuilt each time it opens (`menuNeedsUpdate`), so it always shows the current state
-/// without having to observe anything. 2c's "Game Mode On" line and filled icon went with forced
-/// Game Mode (decision GG1); 2e brings back the filled icon and a line for launcher games (HH2).
+/// Reverse Mouse Wheel and Pointer Acceleration left the menu (Grimm, 2026-12-15): settings live
+/// in Settings and the profiles, and the menu shows state. The menu is rebuilt each time it opens
+/// (`menuNeedsUpdate`), so it always shows the current state without having to observe anything.
+/// The icon is filled while a launcher-started game has Game Mode on (HH2).
 @MainActor
 final class StatusMenuController: NSObject, NSMenuDelegate {
     private let model: AppModel
     private let openSettings: () -> Void
     private let openProfiles: () -> Void
     private let openOnboarding: () -> Void
+    private let openProfile: (String) -> Void
     private let statusItem: NSStatusItem
     private let menu = NSMenu()
+    /// The Game Mode lines in the open menu, kept to recolour them on highlight.
+    private var gameItems: [(item: NSMenuItem, line: LauncherSupervisor.MenuLine)] = []
 
     init(model: AppModel, openSettings: @escaping () -> Void, openProfiles: @escaping () -> Void,
-         openOnboarding: @escaping () -> Void) {
+         openOnboarding: @escaping () -> Void, openProfile: @escaping (_ exe: String) -> Void) {
         self.model = model
         self.openSettings = openSettings
         self.openProfiles = openProfiles
         self.openOnboarding = openOnboarding
+        self.openProfile = openProfile
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
         setIcon()
+        model.launchers.onIconChange = { [weak self] in self?.setIcon() }
         menu.delegate = self
         menu.autoenablesItems = false
         statusItem.menu = menu
@@ -40,30 +45,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let topLines = [statusLine(), profileLine()].compactMap { $0 }
+        let topLines = [statusLine()].compactMap { $0 } + gameModeLines() + [profileLine()].compactMap { $0 }
         topLines.forEach(menu.addItem)
         if !topLines.isEmpty { menu.addItem(.separator()) }
 
-        // Decision E1: an item the active profile sets is greyed out and shows what's in effect.
-        let effective = model.effective
-        let reverse = item("Reverse Mouse Wheel", #selector(toggleReverse))
-        reverse.state = effective.reverse ? .on : .off
-        reverse.isEnabled = !effective.profileSetsReverse
-        menu.addItem(reverse)
-
-        // Re-read first: the user may have changed it in System Settings since the last look.
-        model.pointer.refresh()
-        let acceleration = item("Pointer Acceleration", #selector(togglePointerAcceleration))
-        if let live = model.pointerAcceleration {
-            acceleration.state = live == .on ? .on : .off
-            acceleration.isEnabled = !effective.profileSetsAcceleration
-        } else {
-            // Can't be read on this Mac: shown greyed out, never an error (hard rule 7).
-            acceleration.isEnabled = false
-        }
-        menu.addItem(acceleration)
-
-        menu.addItem(.separator())
         menu.addItem(item("Profiles…", #selector(showProfiles)))
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
 
@@ -95,6 +80,48 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
     }
 
+    /// Decision A2: while a Game Mode game runs, a clickable line names its state, with a short
+    /// second line; clicking opens its profile. Decision M3 colours the second line: green when
+    /// Game Mode is on, red when it isn't working, grey when the game was started without its
+    /// launcher. The two lines are one styled title rather than `subtitle`, because a subtitle
+    /// can't be coloured (and it needs macOS 14.4).
+    private func gameModeLines() -> [NSMenuItem] {
+        gameItems = model.launchers.menuLines.map { line in
+            let item = item(LauncherText.menuTitle(line.state, profile: line.profileName), #selector(showGameProfile(_:)))
+            item.representedObject = line.exe
+            item.attributedTitle = gameModeTitle(line, highlighted: false)
+            return (item, line)
+        }
+        return gameItems.map(\.item)
+    }
+
+    /// The two-line title. While the pointer is on the line, both lines turn the menu's
+    /// highlighted text colour (white): explicit colours would otherwise stay red or green on
+    /// the blue highlight and become hard to read.
+    private func gameModeTitle(_ line: LauncherSupervisor.MenuLine, highlighted: Bool) -> NSAttributedString {
+        let second: NSColor = switch line.state {
+        case .on: .systemGreen
+        case .notWorking: .systemRed
+        case .off: .secondaryLabelColor
+        }
+        let text = NSMutableAttributedString(
+            string: LauncherText.menuTitle(line.state, profile: line.profileName),
+            attributes: [.font: NSFont.menuFont(ofSize: 0),
+                         .foregroundColor: highlighted ? NSColor.selectedMenuItemTextColor : NSColor.labelColor])
+        text.append(NSAttributedString(
+            string: "\n" + LauncherText.menuSubtitle(line.state),
+            attributes: [.font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
+                         .foregroundColor: highlighted ? NSColor.selectedMenuItemTextColor : second]))
+        return text
+    }
+
+    /// Swaps the Game Mode lines between their colours and white as the highlight moves.
+    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+        for (gameItem, line) in gameItems {
+            gameItem.attributedTitle = gameModeTitle(line, highlighted: gameItem === item)
+        }
+    }
+
     /// "Profile: ‹name›", grey and not clickable, while a profile is in control (decision E1).
     private func profileLine() -> NSMenuItem? {
         guard let name = model.effective.profileName else { return nil }
@@ -106,9 +133,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     // MARK: - Icon
 
     /// Placeholder mouse until the Phase 4 design pass. Template image: macOS tints it for any
-    /// menu bar. (2e fills it while a launcher game has Game Mode on, decision HH2.)
+    /// menu bar. Filled while a launcher-started game has Game Mode on (decision HH2).
     private func setIcon() {
-        let image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: "Sleight")
+        let filled = model.launchers.iconFilled
+        let image = NSImage(systemSymbolName: filled ? "computermouse.fill" : "computermouse",
+                            accessibilityDescription: filled ? "Sleight, Game Mode on" : "Sleight")
         image?.isTemplate = true
         statusItem.button?.image = image
     }
@@ -121,12 +150,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     // MARK: - Actions
 
-    @objc private func toggleReverse() {
-        model.reverseWheel.toggle()
-    }
-
-    @objc private func togglePointerAcceleration() {
-        model.togglePointerAcceleration()
+    @objc private func showGameProfile(_ sender: NSMenuItem) {
+        guard let exe = sender.representedObject as? String else { return }
+        openProfile(exe)
     }
 
     @objc private func showSettings() {

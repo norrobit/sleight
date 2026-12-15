@@ -13,8 +13,9 @@ Sleight is a native macOS menu bar utility: reverse the mouse wheel without touc
 ## Where things live
 - `App/` menu bar, settings UI · `Core/` all system-level logic (see PLAN.md §5) · `Config/` JSON config store
 - `Guard/` crash-safe state (StateGuard journal, restore, the low-level setters it needs), compiled into both the app and the watchdog · `Watchdog/` the `SleightGuard` helper (embedded in `Contents/Helpers/`)
+- `LaunchKit/` what Sleight and a game's launcher share (launch details, reports, paths, Steam's ready rule), compiled into the app, the tests and the launcher · `Launcher/` the `SleightLauncher` program inside each game's Game Mode launcher (embedded in `Contents/Helpers/`)
 - `spikes/` throwaway Phase 0 experiments, never imported by the app
-- `docs/decisions.md` decision log · `THIRD_PARTY_NOTICES.md` credits and licenses
+- `docs/decisions.md` decision log · `docs/next-session.md` where the last session stopped (read it first) · `docs/screenshots.md` how to render the UI for review · `THIRD_PARTY_NOTICES.md` credits and licenses
 
 ## Hard rules
 1. **Never leave the system changed.** Any system-wide change (pointer acceleration, Game Mode) goes through StateGuard: journal the original value *before* applying, restore on quit, and restore on next launch after a crash. No exceptions, no shortcuts "for now".

@@ -2,7 +2,7 @@
 
 Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
 
-Status: **Phase 2 in progress: 2a, 2b and 2c closed (15 Dec 2026); 2d (Profiles window, pulled forward from Phase 4) closed (15 Dec 2026); Game Mode is now launcher-only (forcing removed), so Phase 2 ends with 2e (launcher); decisions in docs/decisions.md.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
+Status: **Phase 2 in progress: 2a, 2b and 2c closed (15 Dec 2026); 2d (Profiles window, pulled forward from Phase 4) closed (15 Dec 2026); Game Mode is now launcher-only (forcing removed), so Phase 2 ends with 2e (launcher); 2e built (15 Dec 2026), awaiting Grimm's test pass (docs/testing.md → Phase 2e); decisions in docs/decisions.md.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
 
 ---
 
@@ -14,7 +14,7 @@ Status: **Phase 2 in progress: 2a, 2b and 2c closed (15 Dec 2026); 2d (Profiles 
    - Pointer acceleration off while a chosen app/game is in front, back on when you leave it.
    - Full macOS Game Mode for a chosen CrossOver game, through a per-game launcher app (decided 15 Dec 2026; replaces forcing Game Mode system-wide while the game runs, see docs/decisions.md).
    - Per-app scroll: reverse and smoothing each on or off (or following the global setting), so game wheel binds keep working (decided 15 Dec 2026; replaces a single pass-through switch).
-4. **Easy manual control.** One click in the menu bar to toggle acceleration, independent of profiles.
+4. **Easy manual control.** ~~One click in the menu bar to toggle acceleration, independent of profiles.~~ Changed 15 Dec 2026 (Grimm): reverse and acceleration are set in Settings, not the menu; the menu shows state (profile, Game Mode). See docs/decisions.md.
 
 ## 2. Non-goals (for v1)
 
