@@ -269,6 +269,29 @@ struct LauncherBundleTests {
         let data = try JSONEncoder().encode(profile)
         #expect(try JSONDecoder().decode(Profile.self, from: data).launcher == cs2Details())
     }
+
+    /// 2e test pass, section 6: changing a profile's match rewrites its launcher in place with a
+    /// new bundle ID. The clean-up that follows must see the new ID, or it trashes the launcher
+    /// it just wrote as "no longer wanted" (macOS's Bundle cache kept the old ID for that path).
+    @Test func launcherRewrittenInPlaceReadsAsItsNewID() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sleight-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let app = folder.appendingPathComponent("CS2 (Game Mode).app")
+        let maker = LauncherMaker(folder: folder)
+
+        try writeBundle(at: app, id: "com.eyeofgrimm.sleight.launcher.cs2-exe")
+        #expect(maker.existingLaunchers().map(\.1) == ["com.eyeofgrimm.sleight.launcher.cs2-exe"])
+
+        try writeBundle(at: app, id: "com.eyeofgrimm.sleight.launcher.cs2x-exe")
+        #expect(maker.existingLaunchers().map(\.1) == ["com.eyeofgrimm.sleight.launcher.cs2x-exe"])
+    }
+
+    private func writeBundle(at app: URL, id: String) throws {
+        let contents = app.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id], format: .xml, options: 0)
+        try plist.write(to: contents.appendingPathComponent("Info.plist"))
+    }
 }
 
 @Suite("Launcher health")

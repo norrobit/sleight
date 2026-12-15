@@ -328,48 +328,64 @@ Log (14:48–14:57): profiles applied and released on every switch to and from T
 - Live log: `log stream --predicate 'subsystem == "com.eyeofgrimm.sleight"' --info`. The launcher logs under category `launcher`.
 
 ### 1. Menu and Settings (reverse and acceleration left the menu)
-- [ ] The menu is: [status line if something's wrong] [Game Mode line while a Game Mode game runs] [Profile: … while a profile is in control], then Profiles…, Settings…, Quit Sleight. No Reverse Mouse Wheel or Pointer Acceleration.
-- [ ] Settings shows "Pointer acceleration" with macOS's value (On/Off) and "Change it in System Settings. A profile can set it for one app while that app is in front." Change it in System Settings, come back to Sleight: the value follows.
-- [ ] `config.json`'s `global.pointer` key is gone after the next change in Sleight. With no profile in control, acceleration is whatever System Settings says (Sleight holds nothing: no "Holding pointer acceleration" in the log).
-- [ ] The profile editor's acceleration pop-up starts with "Same as macOS"; the other two still say "Same as Sleight".
+- [x] The menu is: [status line if something's wrong] [Game Mode line while a Game Mode game runs] [Profile: … while a profile is in control], then Profiles…, Settings…, Quit Sleight. No Reverse Mouse Wheel or Pointer Acceleration.
+- [x] Settings shows "Pointer acceleration" with macOS's value (On/Off) and "Change it in System Settings. A profile can set it for one app while that app is in front." Change it in System Settings, come back to Sleight: the value follows.
+- [x] `config.json`'s `global.pointer` key is gone after the next change in Sleight. With no profile in control, acceleration is whatever System Settings says (Sleight holds nothing: no "Holding pointer acceleration" in the log).
+- [x] The profile editor's acceleration pop-up starts with "Same as macOS"; the other two still say "Same as Sleight".
 
 ### 2. Learning and making the launcher (steps 2–3, N2, K1, L1, O1)
-- [ ] Start CS2 from Steam's Play button. Within a few seconds: step 2 "Learned." (green); `config.json`'s cs2 profile gets a `"launcher"` block (bottle "Steam CS", the exe's Windows path, Steam's launch options, working folder, `"steamAppID": "730"`).
-- [ ] Step 3 turns green: "Launcher ready: cs2 (Game Mode)" / "You can drag it to the Dock." **Show in Finder** opens `~/Applications/Sleight/` with it selected. It has CS2's icon. The sidebar row shows CS2's icon too.
-- [ ] While this Steam-started CS2 runs, the menu's top line is "Game Mode Off: cs2" / "Started without its launcher." (second line grey); clicking it opens the Profiles window on cs2. The mouse icon stays outline.
-- [ ] Spotlight finds "cs2 (Game Mode)". It opens with no Gatekeeper prompt (tested in 3).
+- [x] Start CS2 from Steam's Play button. Within a few seconds: step 2 "Learned." (green); `config.json`'s cs2 profile gets a `"launcher"` block (bottle "Steam CS", the exe's Windows path, Steam's launch options, working folder, `"steamAppID": "730"`).
+- [x] Step 3 turns green: "Launcher ready: cs2 (Game Mode)" / "You can drag it to the Dock." **Show in Finder** opens `~/Applications/Sleight/` with it selected. It has CS2's icon. The sidebar row shows CS2's icon too.
+- [x] While this Steam-started CS2 runs, the menu's top line is "Game Mode Off: cs2" / "Started without its launcher." (second line grey); clicking it opens the Profiles window on cs2. The mouse icon stays outline.
+- [x] Spotlight finds "cs2 (Game Mode)". It opens with no Gatekeeper prompt (tested in 3).
 
 ### 3. Starting from the launcher, Steam not running (TT1, UU1, VV, HH2, A2)
-- [ ] Quit CS2 and Steam. Open the launcher. Sleight shows nothing extra; CrossOver opens and Steam's window shows; CS2 starts once Steam is ready (log: "Steam ready after N s").
-- [ ] Menu while CS2 runs: "Game Mode On: cs2" / "Started from its launcher." (second line green; both lines white while the pointer is on it, M3), then "Profile: cs2" while it's in front. The menu bar mouse is **filled**. The rocket shows in the menu bar as before.
-- [ ] The profile's mouse settings apply to the launcher-started CS2 (acceleration off while it's in front: log "Profile now: cs2").
-- [ ] Step 4: "Working. Checked ‹today›, with CrossOver 26.3 and macOS 27.2.1." (green).
-- [ ] Quit CS2: the mouse goes back to outline, the Game Mode line goes. The launcher doesn't stay listed as running.
+- [x] Quit CS2 and Steam. Open the launcher. Sleight shows nothing extra; CrossOver opens and Steam's window shows; CS2 starts once Steam is ready (log: "Steam ready after N s").
+- [x] Menu while CS2 runs: "Game Mode On: cs2" / "Started from its launcher." (second line green; both lines white while the pointer is on it, M3), then "Profile: cs2" while it's in front. The menu bar mouse is **filled**. The rocket shows in the menu bar as before.
+- [x] The profile's mouse settings apply to the launcher-started CS2 (acceleration off while it's in front: log "Profile now: cs2").
+- [x] Step 4: "Working. Checked ‹today›, with CrossOver 26.3 and macOS 27.2.1." (green).
+- [x] Quit CS2: the mouse goes back to outline, the Game Mode line goes. The launcher doesn't stay listed as running.
 
 ### 4. Steam already running
-- [ ] With Steam open and idle, open the launcher: CS2 starts within a few seconds.
-- [ ] Open the launcher while Steam is still starting (right after opening Steam yourself): the launcher waits for Steam, then starts CS2 (log shows the wait).
+- [x] With Steam open and idle, open the launcher: CS2 starts within a few seconds.
+- [x] Open the launcher while Steam is still starting (right after opening Steam yourself): the launcher waits for Steam, then starts CS2 (log shows the wait).
 
 ### 5. Does the launcher need the Steam app ID? (open question)
-- [ ] Remove `"steamAppID": "730"` from the profile's `"launcher"` block in `config.json` and save (the launcher is rewritten; no notice). Quit CS2, open the launcher. Note what happens: CS2 starts with Game Mode On (the app ID isn't needed), or Steam restarts CS2 itself (menu shows "Game Mode Off"), or something else.
-- [ ] Put it back (add the line again, or start CS2 once from Steam: it's learned again).
+- [x] Remove `"steamAppID": "730"` from the profile's `"launcher"` block in `config.json` and save (the launcher is rewritten; no notice). Quit CS2, open the launcher. Note what happens: CS2 starts with Game Mode On (the app ID isn't needed), or Steam restarts CS2 itself (menu shows "Game Mode Off"), or something else.
+- [x] Put it back (add the line again, or start CS2 once from Steam: it's learned again).
+- **Result (Grimm, 2026-12-15):** CS2 started from the launcher with Game Mode On without `steamAppID`. The app ID isn't needed to start the game; it's still learned and kept.
 
 ### 6. A launch the launcher stops (WW2, N1, notice click)
-- [ ] In `config.json`, change the launcher block's `"exe"` so the file doesn't exist (e.g. `cs2x.exe` at the end) and save. Open the launcher: CS2 doesn't start; a banner "cs2 wasn't started." / "Its Game Mode launcher can't find the game. You can still start it the usual way, without Game Mode."
-- [ ] Click the banner: the Profiles window opens on cs2. Step 4 is red: "Broken: the game can't be found (‹today›)."
-- [ ] Open the launcher again: another banner (R2: every launch while broken).
-- [ ] Start CS2 from Steam: the real exe is learned again, the launcher is rewritten. Then start from the launcher: step 4 back to "Working…".
+- [x] In `config.json`, change the `"exe"` line **inside the `"launcher"` block** (the long Windows path ending in `cs2.exe`) so the file doesn't exist (e.g. `cs2x.exe` at the end) and save. Not `"executableName"` under `"match"`: that changes which app the profile is for. Open the launcher: CS2 doesn't start; a banner "cs2 wasn't started." / "Its Game Mode launcher can't find the game. You can still start it the usual way, without Game Mode."
+- [x] Click the banner: the Profiles window opens on cs2. Step 4 is red: "Broken: the game can't be found (‹today›)."
+- [x] Open the launcher again: another banner (R2: every launch while broken).
+- [x] Start CS2 from Steam: the real exe is learned again, the launcher is rewritten. Then start from the launcher: step 4 back to "Working…".
+
+- **Found on the first try (Grimm, 2026-12-15):** changing `"match"`'s `"executableName"` to `cs2x.exe` instead made the launcher disappear from `~/Applications/Sleight/`. Cause: the new match gave the launcher a new bundle ID under the same file name; Sleight rewrote it in place, then read the folder through macOS's `Bundle` cache, saw the old ID, and trashed it as "no longer wanted". Fixed: launchers are identified by reading their Info.plist directly. Unit test `launcherRewrittenInPlaceReadsAsItsNewID` (failed before the fix). To retest: after the new build, change `"match"` back to `cs2.exe` (the launcher reappears), then a profile's match change should leave a launcher in the folder.
 
 ### 7. Sleight not running
-- [ ] Quit Sleight, open the launcher: Sleight starts (mouse icon appears) and CS2 starts. During play the menu shows "Game Mode On".
+- [x] Quit Sleight, open the launcher: Sleight starts (mouse icon appears) and CS2 starts. During play the menu shows "Game Mode On".
 
 ### 8. Turning Game Mode off, renaming, on/off, deleting (ZZ1, K1, FF1, FF-b)
-- [ ] Rename the profile: the launcher is renamed (the old name goes to the Trash, the new one appears in `~/Applications/Sleight/`). A Dock icon you made for the old one may need re-adding.
-- [ ] Turn the profile off ("Use this profile"): the caption says the launcher still starts the game with Game Mode; the sidebar reads "Off · launcher still works". The launcher still gives Game Mode (rocket, filled mouse); the profile's mouse settings don't apply.
-- [ ] Turn Game Mode off: alert "Turn off Game Mode for cs2?" / "Its launcher, “cs2 (Game Mode)”, will be moved to the Trash." Cancel: nothing changes. Turn Off: the steps go, the launcher is in the Trash. The `"launcher"` block stays in `config.json`.
-- [ ] Turn Game Mode on again: steps 2–3 are green at once and the launcher is back.
-- [ ] Delete a profile with a launcher: the alert's second line names the launcher; Delete moves it to the Trash.
-- [ ] Break the JSON of another profile (typo) and save: no launcher is removed while that profile can't be read.
+- [x] Rename the profile: the launcher is renamed (the old name goes to the Trash, the new one appears in `~/Applications/Sleight/`). A Dock icon you made for the old one may need re-adding.
+- [x] Turn the profile off ("Use this profile"): the caption says the launcher still starts the game with Game Mode; the sidebar reads "Off · launcher still works". The launcher still gives Game Mode (rocket, filled mouse); the profile's mouse settings don't apply.
+- [x] Turn Game Mode off: alert "Turn off Game Mode for cs2?" / "Its launcher, “cs2 (Game Mode)”, will be moved to the Trash." Cancel: nothing changes. Turn Off: the steps go, the launcher is in the Trash. The `"launcher"` block stays in `config.json`.
+- [x] Turn Game Mode on again: steps 2–3 are green at once and the launcher is back.
+- [x] Delete a profile with a launcher: the alert's second line names the launcher; Delete moves it to the Trash.
+- [x] Break the JSON of another profile (typo) and save: no launcher is removed while that profile can't be read.
+
+### Run (Claude, 2026-12-15, fixed build): sections 5–8 by config edits, logs and files
+Driven from `config.json`, the launcher opened with `open`, and CS2 started "from Steam" through CrossOver's Counter-Strike 2 shortcut (it goes through Steam, like Play). Sleight's own windows and the banners can't be reached by computer use (a menu bar app run from the build folder isn't indexed; Notification Center is blocked), so what's on screen is left for Grimm below.
+- **5:** "Put it back": re-learned from a Steam start (`steamAppID` 730 back).
+- **6:** broken `"exe"` → launcher logged "Launch stopped: gameMissing", CS2 didn't start, `launchers.json` broken/gameMissing, "Notice posted: cs2 wasn't started."; again → a second notice. Steam start → "Learned cs2.exe … Steam app 730", launcher rewritten; launcher start → "working".
+- **7:** Sleight quit → launcher logged "Sleight isn't running; starting it", Sleight started, CS2 started, Game Mode signal on, "working".
+- **8:** rename ("Counter-Strike 2") → old launcher to the Trash (renamed), new one written. `"enabled": false` → launcher still gives Game Mode, CS2 in front, no "Profile now" (with the profile on, the same start logged "Profile now: cs2"). Game Mode off → launcher to the Trash, `"launcher"` block kept; on → written at once. TextEdit profile made unreadable + cs2's Game Mode off → launcher kept; profile fixed → trashed. Profile deleted → launcher to the Trash; put back → written.
+- Config restored exactly as before the run ("cs2", real exe, app ID, Game Mode on). The Trash holds the launchers moved there by these tests.
+- Noted: the health record (`launchers.json`) is kept by game identity, so a deleted and re-added profile's launcher still reads "Working" from before.
+
+**On screen, confirmed by Grimm (2026-12-15):** the banners showed correctly during the run above, and the rest below is fine.
+- 6: the banner's text; clicking it opens Profiles on cs2; step 4 red "Broken: the game can't be found (‹today›)." (break the exe again to see it, then start from Steam to fix).
+- 8: the "Use this profile" caption and the sidebar's "Off · launcher still works"; the turn-off alert and its Cancel; the delete alert's line naming the launcher.
 
 ### 9. Not testable on purpose
 - "Game Mode Not Working" during play (no Game Mode while front and fullscreen) and its banner at quit: needs a launcher macOS doesn't honour. Checked with unit tests and screenshots only.

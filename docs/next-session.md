@@ -2,17 +2,12 @@
 
 Where the work stopped, so a new session can pick it up. Replace this file's contents at the end of each session.
 
-## State (15 Dec 2026)
-- **Phase 2e (the Game Mode launcher) is built, committed (`8e10254`) and pushed to `origin/main`.** It isn't tested on CS2 yet.
-- 132 unit tests pass.
-- The follow-ups M3 (coloured second line on the menu's Game Mode line) and S1 (no profile note in Settings) are built and logged in `docs/decisions.md`.
+## State (15 Dec 2026, evening)
+- **Phase 2 is closed.** The Phase 2e checklist passed: sections 1–5 and the on-screen parts by Grimm, 5–8 on the backend by Claude (config edits, logs, files). See `docs/testing.md`, Phase 2e.
+- Bug found and fixed during the pass: a launcher rewritten in place with a new bundle ID was trashed at once (macOS's `Bundle` cache). `LauncherMaker.existingLaunchers()` now reads Info.plist directly. 133 unit tests pass. Committed and pushed.
 - Still waiting for Grimm's confirmation: the list "Made during the build, not decided beforehand" in the 2e build entry of `docs/decisions.md`.
+- Noted, not fixed: `Versions.crossOver` reads through `Bundle(url:)`, so a CrossOver update while Sleight runs could leave step 4 stamping the old version until Sleight restarts.
 
 ## Next
-1. Grimm runs the Phase 2e checklist in `docs/testing.md` with CS2.
-   - Quit the running Sleight, then build and run the new one.
-   - Accessibility may need granting again after the rebuild.
-   - Grimm's config has two `cs2.exe` profiles ("cs2" and "cs22"). Only the first is used, so its name becomes the launcher's name.
-2. Fix whatever the checklist turns up, then record the results in `docs/testing.md`.
-3. Commit and push the fixes only after Grimm says so, with no Claude attribution.
-4. Phase 2 closes when 2e's checklist passes. Don't start Phase 3 before that.
+1. Grimm confirms or changes the 2e "Made during the build" list.
+2. Phase 3 (smooth scrolling, PLAN.md). Its controls (scrolling speed and step) are decided with Grimm before any UI is built.

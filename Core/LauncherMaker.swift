@@ -193,11 +193,14 @@ struct LauncherMaker: Sendable {
     // MARK: - Finding and removing
 
     /// Every launcher of Sleight's in the folder (by bundle ID prefix), file URL → bundle ID.
+    /// Read from the file only, never through `Bundle` (see `bundleID(at:)`): with `Bundle` first,
+    /// a launcher rewritten in place with a new ID read as its old one, and was trashed as
+    /// "no longer wanted" right after it was written (2e test pass, section 6).
     func existingLaunchers() -> [(URL, String)] {
         let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return items.compactMap { url in
             guard url.pathExtension == "app",
-                  let id = Bundle(url: url)?.bundleIdentifier ?? Self.bundleID(at: url),
+                  let id = Self.bundleID(at: url),
                   LauncherIdentity.isLauncher(bundleID: id) else { return nil }
             return (url, id)
         }
