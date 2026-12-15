@@ -9,9 +9,6 @@ struct SettingsView: View {
         Form {
             Section {
                 Toggle("Reverse mouse wheel", isOn: $model.reverseWheel)
-            } footer: {
-                Text("Trackpads and Magic Mouse keep the system's scroll direction.")
-                    .foregroundStyle(.secondary)
             }
 
             Section {

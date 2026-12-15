@@ -22,7 +22,7 @@ Done when: the mouse wheel is reversed, the trackpad is untouched, and the app s
 
 ### Setup
 - [x] `Sleight Dev` certificate exists and `xcconfig/Local.xcconfig` is in place (docs/signing.md). `codesign -dv` shows `Authority=Sleight Dev`.
-- [x] **Mos is quit.** Two reversers cancel each other out.
+- [x] **Mos is quit.** Two reversers cancel each other out. Also not in Login Items: on 2026-12-15 it came back with the log-out/log-in test and its reverse cancelled Sleight's (wheel looked "not reversed").
 - [x] Debug build, launched from Xcode or with `open` on the built app.
 
 ### Permission and onboarding
