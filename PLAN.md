@@ -2,7 +2,7 @@
 
 Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
 
-Status: **Phase 3 in progress (15 Dec 2026): model and controls decided (docs/decisions.md, 3A–3F); 3a spike closed (scroll then momentum phases); 3b (engine) built, awaiting test pass.** Phase 2 closed (15 Dec 2026): 2a–2c, 2d (Profiles window, pulled forward from Phase 4) and 2e (Game Mode launcher; Game Mode is launcher-only, forcing removed) all passed their checklists (docs/testing.md). Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
+Status: **Phase 3 in progress (15 Dec 2026): model and controls decided (docs/decisions.md, 3A–3F); 3a spike closed (scroll then momentum phases); 3b (engine) passed; 3c (controls: presets above plain sliders, live preview) passed; 3d (full test pass, daily use) next.** Phase 2 closed (15 Dec 2026): 2a–2c, 2d (Profiles window, pulled forward from Phase 4) and 2e (Game Mode launcher; Game Mode is launcher-only, forcing removed) all passed their checklists (docs/testing.md). Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
 
 ---
 

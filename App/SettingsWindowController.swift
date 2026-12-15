@@ -19,11 +19,19 @@ final class SettingsWindowController {
         model.launchAtLogin.refresh()   // the user may have changed it in System Settings
         let window = self.window ?? makeWindow()
         self.window = window
+        if !window.isVisible {
+            // Opening (not just bringing forward): a fresh view, so the smooth-scrolling preview
+            // starts at Line 1 again (3c).
+            hosting?.rootView = SettingsView(model: model)
+        }
         WindowPresenter.bringToFront(window)
     }
 
+    private var hosting: NSHostingController<SettingsView>?
+
     private func makeWindow() -> NSWindow {
         let hosting = NSHostingController(rootView: SettingsView(model: model))
+        self.hosting = hosting
         hosting.sizingOptions = .preferredContentSize   // the window follows the view's size
         let window = NSWindow(contentViewController: hosting)
         window.title = "Sleight Settings"

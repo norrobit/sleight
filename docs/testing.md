@@ -479,6 +479,55 @@ In Safari, Chrome, Finder, Xcode, Preview and Ableton: slow notches; fast spin; 
 - [ ] Try `step` 60 and 200, `durationMs` 120 and 400: each applies on save, and feels as described (shorter/longer notch, snappier/floatier).
 - Settle the defaults: what step and duration feel right?
 
+### Run (Grimm, 2026-12-15)
+- §1, §2, §3, §4 (⌘ zoom), §5, §6: fine.
+- **§4 shift+scroll didn't go sideways.** Fixed (see docs/decisions.md); recheck below.
+- §8 (tuning) and settling the defaults: moved to 3c, with the sliders (Grimm: easier with the controls in the app).
+
+### Recheck after the shift fix
+- [x] Shift+scroll goes sideways, smoothly, in the six apps where it went sideways before.
+- [x] Sideways goes the same way it did without smoothing.
+- Passed (Grimm, 2026-12-15). **Phase 3b checklist complete.**
+
 ### Scripted (Claude, 2026-12-15)
+- **Shift fix:** a fake shift+notch now posts a sideways glide (horizontal 34, 24, 17 … px; vertical 0) with the same labels.
 - 162 unit tests pass (29 new: the engine's distances, fast-spin boost, phase labels and stop; routing with smoothing; notch direction; config values and guard rails).
+- **§2 fast spin (numbers):** 10 fake notches 17 ms apart posted exactly 2010 px (16.75 steps: ×1, ×1.15 … ×2.35), as one gesture (began, 13 changed, ended) then momentum (begin, 18 continue, end). 10 slow notches stay 10 steps (unit tests).
+- **§8 tuning applies live:** `"step" : 60` saved in config.json → Sleight reloaded the file, and the next notch posted exactly 60 px. Removed again afterwards.
+- **§7 quit mid-glide:** a notch, then `kill` (SIGTERM → normal quit) ~30 ms later: Sleight posted 58 px, then the closing "scroll ended" event, then quit; the watchdog ran as usual.
 - One fake wheel notch (line units, untagged, posted at the HID level) with smoothing on: Sleight posted 17 events adding up to exactly 120 px, reversed, all continuous and tagged: scroll began, changed ×2, ended; momentum begin, continue ×11, end. Tap created with the existing permission (no re-grant needed after this rebuild).
+
+---
+
+## Phase 3c — The smooth-scrolling controls
+
+### Setup
+- Sleight from the current build. Open Settings from the menu.
+
+### 1. The switch
+- [ ] Smooth scrolling off: the group is only its switch, the window gets shorter, and the wheel is notched again everywhere.
+- [ ] On again: the presets, sliders and preview come back with the same values as before.
+
+### 2. Presets and sliders
+- [ ] Picking Soft, Standard or Quick moves both sliders, and the next notch (anywhere) feels different.
+- [ ] Dragging either slider selects Custom; the slider snaps to its marks.
+- [ ] Picking a preset after that moves the sliders back.
+
+### 3. The preview
+- [ ] Scrolling over the numbered lines glides with the current settings; a slider change shows on the next notch.
+- [ ] Close the window and open it again: the preview starts at Line 1; the values and the selected preset are as you left them.
+
+### 4. Profiles
+- [ ] The profile editor's Smooth scrolling pop-up (Same as Sleight / On / Off) is active and works: Off for an app makes its wheel notched while it's in front.
+
+### 5. Tuning (open decisions)
+- [ ] Settle the values: each slider's range and steps, the three presets, the defaults (Standard), and the fast-spin boost.
+- [ ] Settle the names: the presets (Soft / Standard / Quick are placeholders) and the words (Feel, Step, Short/Long, Speed, Slow/Fast, the preview line).
+
+### Run (Grimm, 2026-12-15)
+- §1–4 fine. Restore Defaults removed (the Standard preset is the defaults); the rest of the 3c build accepted as it is, the placeholder values and names included.
+
+### Scripted (Claude, 2026-12-15)
+- After removing Restore Defaults: 173 tests pass; re-rendered light and dark, the group now ends with the preview's caption.
+- 173 unit tests pass (8 new: 10 marks per slider in order, Standard = the defaults, each preset found from its values, other values are Custom, nearest mark for hand edits, every mark inside the guard rails).
+- The real Settings view rendered with scratch config files, light and dark: Standard, Custom (220 px / 140 ms), smoothing off. Matches the agreed layout.

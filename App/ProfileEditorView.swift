@@ -65,14 +65,9 @@ struct ProfileEditorView: View {
                 Picker("Reverse mouse wheel", selection: choice(\.whileFront.scroll.reverse)) {
                     choices()
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Picker("Smooth scrolling", selection: choice(\.whileFront.scroll.smooth)) {
-                        choices()
-                    }
-                    .disabled(true)   // placeholder until Phase 3
-                    Text("Not built yet.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                // Only on / off / Sleight's: step and speed are Sleight-wide (decision 3F).
+                Picker("Smooth scrolling", selection: choice(\.whileFront.scroll.smooth)) {
+                    choices()
                 }
             }
 

@@ -318,3 +318,22 @@ struct SmoothConfigTests {
         try JSONDecoder().decode(SleightConfig.self, from: Data(#"{"global":{"scroll":{"smooth":\#(smooth)}}}"#.utf8))
     }
 }
+
+@Suite("Shift + wheel goes sideways")
+struct ShiftSidewaysTests {
+    @Test func shiftTurnsAVerticalNotchSideways() {
+        #expect(SmoothAnimator.notches(vertical: -1, horizontal: 0, shift: true) == (0, -1))
+        #expect(SmoothAnimator.notches(vertical: 1, horizontal: 0, shift: true) == (0, 1))
+    }
+
+    @Test func withoutShiftNothingMoves() {
+        #expect(SmoothAnimator.notches(vertical: 1, horizontal: 0, shift: false) == (1, 0))
+        #expect(SmoothAnimator.notches(vertical: 0, horizontal: -1, shift: false) == (0, -1))
+    }
+
+    @Test func aRealSidewaysNotchStaysSideways() {
+        // A tilt wheel already sends horizontal: Shift doesn't move anything.
+        #expect(SmoothAnimator.notches(vertical: 0, horizontal: 1, shift: true) == (0, 1))
+        #expect(SmoothAnimator.notches(vertical: 1, horizontal: 1, shift: true) == (1, 1))
+    }
+}

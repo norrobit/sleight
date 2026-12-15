@@ -42,23 +42,34 @@ final class SmoothAnimator: NSObject, NotchSink, @unchecked Sendable {
 
     func take(_ event: CGEvent, reverse: Bool, settings: SmoothSettings) -> Bool {
         guard !links.isEmpty else { return false }   // no display link yet: pass it through
+        let notches = Self.notches(
+            vertical: Self.direction(of: AxisDelta(reading: event, axis: .vertical)),
+            horizontal: Self.direction(of: AxisDelta(reading: event, axis: .horizontal)),
+            shift: event.flags.contains(.maskShift))
+        guard notches.vertical != 0 || notches.horizontal != 0 else { return false }
+
         let now = CACurrentMediaTime()
-        // Both axes spelled out rather than looping over `allCases`, which builds an array.
-        let vertical = noteNotch(event, .vertical, reverse: reverse, settings: settings, at: now)
-        let horizontal = noteNotch(event, .horizontal, reverse: reverse, settings: settings, at: now)
-        guard vertical || horizontal else { return false }
+        let sign: Double = reverse ? -1 : 1
+        if notches.vertical != 0 {
+            engine.notch(vertical: true, direction: sign * notches.vertical, at: now, settings: settings)
+        }
+        if notches.horizontal != 0 {
+            engine.notch(vertical: false, direction: sign * notches.horizontal, at: now, settings: settings)
+        }
         flags = event.flags
         if playing == nil { start(at: event.location) }
         return true
     }
 
-    private func noteNotch(_ event: CGEvent, _ axis: ScrollAxis, reverse: Bool,
-                           settings: SmoothSettings, at now: Double) -> Bool {
-        let direction = Self.direction(of: AxisDelta(reading: event, axis: axis))
-        guard direction != 0 else { return false }
-        engine.notch(vertical: axis == .vertical, direction: reverse ? -direction : direction,
-                     at: now, settings: settings)
-        return true
+    /// Which axes a wheel event's notches go on.
+    ///
+    /// Shift + wheel: macOS leaves the event vertical, with Shift held; each app's framework
+    /// (AppKit) turns it sideways, but only for wheel events, not for the trackpad-like events the
+    /// Smoother posts. So the Smoother turns it sideways itself, same sign, as AppKit does.
+    /// Found in Grimm's 3b test (2026-12-15): shift+scroll stayed vertical.
+    static func notches(vertical: Double, horizontal: Double, shift: Bool) -> (vertical: Double, horizontal: Double) {
+        if shift && horizontal == 0 { return (0, vertical) }
+        return (vertical, horizontal)
     }
 
     /// A notch's direction: only the sign counts (3A-a), so macOS's own wheel acceleration

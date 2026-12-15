@@ -901,3 +901,33 @@ Also seen: fast spins feel like slow ones in the spike (no boost yet; 3C-b is bu
 - **A screen change mid-glide ends the glide** (its display link is replaced).
 - **The glide stays on the display it started on** even if the pointer moves to another screen mid-glide; the next glide picks the new one.
 - **Modifier keys** of the latest notch are copied onto every event of the glide (so ⌘+scroll zoom keeps working); untested yet (testing.md 3b §4).
+
+### 2026-12-15 · 3b test pass (Grimm): shift+scroll fixed, tuning moved to 3c
+- **Passed:** the six apps, fast spins, reverse, ⌘+scroll zoom, a profile with smoothing off, the trackpad untouched. Scripted by Claude: fast-spin totals exact (10 notches 17 ms apart → 2010 px), `step` edits apply live, quitting mid-glide sends the closing label.
+- **Bug: shift+scroll stayed vertical.** macOS leaves a shift+wheel event vertical with Shift held; AppKit turns it sideways in each app, but only for wheel events, not for the trackpad-like events the Smoother posts. **Fix:** with Shift held and no horizontal notch, the Smoother glides the notch sideways itself, same sign (as AppKit does), and Shift stays on the posted events. Unit tests added (165 pass). Why the conversion must be AppKit's and not in the event: Sleight's tap reads both axes, so a shift-notch already sideways in the event would have glided sideways before the fix.
+- **Tuning (step, duration, fast-spin boost) moves to 3c** (Grimm): easier to judge with the controls in the app. The "made during the build" values stay until then.
+- **Recheck passed (Grimm):** shift+scroll glides sideways, the same way as before smoothing. **3b is closed.**
+
+---
+
+## 2026-12-15 · Phase 3c · The smooth-scrolling controls (Grimm)
+
+Mockups (scratch harness, light and dark): 3D-a plain sliders, 3D-b sliders with values, 3D-c presets with sliders under Custom; then presets with the sliders always visible.
+
+- **3D-d · Presets and plain sliders, both, sliders always visible.** A segmented "Feel" control (presets + Custom) above two plain sliders with labelled ends and tick marks: Step (Short … Long) and Speed (Slow … Fast). Picking a preset moves the sliders to its values; dragging a slider selects Custom. Why: you see what a preset does, fine-tuning from it is one drag, and the window doesn't change height when switching. Rejected: 3D-a (sliders alone), 3D-b (sliders with values: the numbers mean little, and speed in ms reads backwards), 3D-c (sliders only under Custom: presets stay black boxes, and the window grows).
+- Shown in every mockup and not objected to: smoothing gets its own group under Reverse and Pointer acceleration; the live preview is a box of numbered lines ("Line 1…", 22 pt apart, so a notch's distance can be counted) with "Scroll here with the mouse wheel to try the settings." under it; "Restore Defaults" at the group's bottom right; with smoothing off the group is only its toggle.
+- **Still open:** the preset names (Soft / Standard / Quick are placeholders) and every value (preset values, slider ranges, defaults): settled by feel once the controls are built. The wording (Feel, Step, Short/Long, Speed, Slow/Fast) is placeholder until then too.
+- **Behaviour agreed before the build (Grimm):** picking a preset moves both sliders and applies at once; dragging a slider selects Custom; sliders snap to 10 tick marks; Restore Defaults = Standard; on a second visit the preset is worked out from the saved values (nothing extra saved); the preview uses the live settings and starts at Line 1 when the window opens; with smoothing off the group is only its switch and the values are kept; no hover effects; Reduce Motion changes nothing (3F). The profile editor's Smooth scrolling pop-up becomes active.
+
+### 2026-12-15 · 3c built (awaiting Grimm's pass and tuning)
+**Built:** `Config/SmoothScale.swift` (the two sliders' 10 marks each, and the presets as mark positions), model bindings (`smoothScrolling`, slider positions, `smoothPreset`, `applySmoothPreset`), Settings' smooth-scrolling group (`SmoothScrollingSection`, `TickedSlider`, `SmoothPreview`), a fresh Settings view each time the window opens (preview back to Line 1), the profile pop-up active, "Not built yet." gone. 173 unit tests pass (8 new). Rendered with the real view, light and dark: Standard, Custom, off.
+
+**Made during the build, not decided beforehand (for Grimm to confirm or change):**
+- **Each slider is a table of 10 values, not a straight line,** so the marks can sit where the feel changes. Placeholders: Step 40, 60, 80, 100, 120, 150, 180, 220, 270, 330 px; Speed (slow → fast) 500, 420, 350, 300, 250, 200, 170, 140, 115, 90 ms. Presets (mark positions): Soft (100 px, 350 ms), Standard (120 px, 200 ms, = the defaults), Quick (180 px, 115 ms).
+- **Picking "Custom" by hand changes nothing:** Custom isn't a value of its own, it shows whenever the sliders aren't on a preset. Clicking it while on a preset leaves the preset selected.
+- **Restore Defaults is always enabled,** even when already on Standard.
+- **A hand-edited value between marks** (config.json) shows at the nearest mark, and the preset reads Custom; dragging the slider then snaps it to a mark.
+
+### 2026-12-15 · 3c pass (Grimm)
+- **No Restore Defaults button** (Grimm): the Standard preset already is the defaults, so a second way back is redundant. Removed; supersedes "Restore Defaults = Standard" in the agreed behaviour.
+- **The rest of the 3c build is accepted as it is** ("the rest is fine"), so the "made during the build" list stands: the slider tables, the presets Soft / Standard / Quick and their values, Custom doing nothing when picked by hand, a hand edit showing at the nearest mark. The values can still be retuned after daily use (3d).

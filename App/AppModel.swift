@@ -108,8 +108,38 @@ final class AppModel {
         set { update { $0.global.scroll.reverseWheel = newValue } }
     }
 
-    /// Placeholder until Phase 3: shown greyed out in Settings, never changed from the UI.
-    var smoothScrolling: Bool { config.global.scroll.smooth.enabled }
+    /// The user's own "Smooth scrolling" (Phase 3). A profile can switch it on or off for its app.
+    var smoothScrolling: Bool {
+        get { config.global.scroll.smooth.enabled }
+        set { update { $0.global.scroll.smooth.enabled = newValue } }
+    }
+
+    /// Step slider position, 0…9 (decision 3D-d). Saved as pixels; a hand edit between marks
+    /// shows at the nearest mark.
+    var smoothStepPosition: Int {
+        get { SmoothScale.position(of: config.global.scroll.smooth.step, in: SmoothScale.steps) }
+        set { update { $0.global.scroll.smooth.step = SmoothScale.steps[newValue.clamped(0, 9)] } }
+    }
+
+    /// Speed slider position, 0 (slow) … 9 (fast). Saved as the glide's milliseconds.
+    var smoothSpeedPosition: Int {
+        get { SmoothScale.position(of: config.global.scroll.smooth.durationMs, in: SmoothScale.durationsMs) }
+        set { update { $0.global.scroll.smooth.durationMs = SmoothScale.durationsMs[newValue.clamped(0, 9)] } }
+    }
+
+    /// The preset the saved values are, or nil for Custom. Worked out, never saved.
+    var smoothPreset: SmoothScale.Preset? {
+        let smooth = config.global.scroll.smooth
+        return SmoothScale.preset(step: smooth.step, durationMs: smooth.durationMs)
+    }
+
+    /// Picking a preset moves both sliders to its values.
+    func applySmoothPreset(_ preset: SmoothScale.Preset) {
+        update {
+            $0.global.scroll.smooth.step = preset.step
+            $0.global.scroll.smooth.durationMs = preset.durationMs
+        }
+    }
 
     /// macOS's pointer acceleration now, for Settings' read-only line; nil if it can't be read.
     /// Sleight has no setting of its own for it: profiles set it per app (2026-12-15).
@@ -228,4 +258,8 @@ final class AppModel {
             Log.config.error("Could not save config: \(error.localizedDescription, privacy: .public)")
         }
     }
+}
+
+private extension Int {
+    func clamped(_ low: Int, _ high: Int) -> Int { Swift.min(Swift.max(self, low), high) }
 }

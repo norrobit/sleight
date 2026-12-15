@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The General pane (decided 2026-12-14): reverse mouse wheel, launch at login, Accessibility status.
-/// 2b adds a greyed-out "Smooth scrolling" placeholder until Phase 3 (decided 2026-12-15).
+/// 3c gives smooth scrolling its own group: presets, two plain sliders and a live preview
+/// (decision 3D-d, 2026-12-15).
 /// 2e adds pointer acceleration as a read-only line: macOS's value, set in System Settings or per
 /// profile, never by a Sleight-wide setting (Grimm, 2026-12-15).
 /// Native grouped form, no custom styling: a clean Mac utility first.
@@ -14,13 +15,6 @@ struct SettingsView: View {
             Section {
                 Toggle("Reverse mouse wheel", isOn: $model.reverseWheel)
                 VStack(alignment: .leading, spacing: 2) {
-                    Toggle("Smooth scrolling", isOn: .constant(model.smoothScrolling))
-                        .disabled(true)
-                    Text("Not built yet.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                VStack(alignment: .leading, spacing: 2) {
                     LabeledContent("Pointer acceleration") {
                         Text(accelerationValue).foregroundStyle(.secondary)
                     }
@@ -30,6 +24,8 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+
+            SmoothScrollingSection(model: model)
 
             Section {
                 Toggle("Launch at login", isOn: Binding(
@@ -81,6 +77,103 @@ struct SettingsView: View {
         case .running: "Granted"
         case .needsPermission: "Not granted"
         case .tapUnavailable: "Granted, but scroll handling couldn't start"
+        }
+    }
+}
+
+/// Smooth scrolling's group (decision 3D-d): the switch, then, while it's on, presets above two
+/// plain sliders (always visible) and a preview to try them in. No Restore Defaults button: the
+/// Standard preset is the defaults (Grimm, 2026-12-15). Off, the group is only its switch; the
+/// values are kept.
+private struct SmoothScrollingSection: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Section {
+            Toggle("Smooth scrolling", isOn: $model.smoothScrolling)
+            if model.smoothScrolling {
+                Picker("Feel", selection: preset) {
+                    ForEach(SmoothScale.Preset.allCases, id: \.self) { preset in
+                        Text(preset.title).tag(Optional(preset))
+                    }
+                    Text("Custom").tag(SmoothScale.Preset?.none)
+                }
+                .pickerStyle(.segmented)
+
+                TickedSlider(title: "Step", position: $model.smoothStepPosition, low: "Short", high: "Long")
+                TickedSlider(title: "Speed", position: $model.smoothSpeedPosition, low: "Slow", high: "Fast")
+
+                SmoothPreview()
+            }
+        }
+    }
+
+    /// Picking a preset moves the sliders. "Custom" isn't a value of its own: it shows whenever
+    /// the sliders aren't on a preset, so picking it by hand changes nothing.
+    private var preset: Binding<SmoothScale.Preset?> {
+        Binding(get: { model.smoothPreset },
+                set: { new in if let new { model.applySmoothPreset(new) } })
+    }
+}
+
+/// A plain slider that snaps to 10 tick marks, with a word at each end (like System Settings'
+/// Tracking speed). No numbers: the preview shows what a position does.
+private struct TickedSlider: View {
+    let title: String
+    @Binding var position: Int
+    let low: String
+    let high: String
+
+    var body: some View {
+        LabeledContent(title) {
+            Slider(value: Binding(get: { Double(position) }, set: { position = Int($0.rounded()) }),
+                   in: 0...9, step: 1) {
+                Text(title)
+            } minimumValueLabel: {
+                Text(low).font(.caption).foregroundStyle(.secondary)
+            } maximumValueLabel: {
+                Text(high).font(.caption).foregroundStyle(.secondary)
+            }
+            .labelsHidden()
+        }
+    }
+}
+
+/// The live preview (3E-a): numbered lines, 22 pt apart, so the distance of one notch can be
+/// counted. Scrolling here goes through Sleight's own Smoother like anywhere else; no profile
+/// applies while Sleight's window is in front, so it shows Sleight's own settings.
+/// It starts at Line 1 whenever the window opens (SettingsWindowController makes a fresh view).
+private struct SmoothPreview: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(1...200, id: \.self) { line in
+                        Text("Line \(line)")
+                            .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
+                            .padding(.horizontal, 8)
+                    }
+                }
+            }
+            .frame(height: 132)
+            .background(Color(nsColor: .textBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color(nsColor: .separatorColor)))
+            Text("Scroll here with the mouse wheel to try the settings.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+private extension SmoothScale.Preset {
+    /// Placeholder names until Grimm picks them (3c).
+    var title: String {
+        switch self {
+        case .soft: "Soft"
+        case .standard: "Standard"
+        case .quick: "Quick"
         }
     }
 }
