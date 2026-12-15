@@ -96,7 +96,7 @@ struct Profile: Codable, Equatable, Sendable {
     struct ScrollRule: Codable, Equatable, Sendable {
         /// nil: follow the global "Reverse mouse wheel".
         var reverse: Bool?
-        /// nil: follow the global smooth setting. Placeholder until Phase 3.
+        /// nil: follow the global smooth setting. Acts since Phase 3b; editable in the UI from 3c.
         var smooth: Bool?
     }
 

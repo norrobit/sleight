@@ -2,8 +2,8 @@ import CoreGraphics
 
 /// Marks events that Sleight posts itself, so the tap never processes its own output (hard rule 4).
 ///
-/// Phase 1 posts no events (the Reverser edits events in place), but the check is in the tap
-/// from the start so the Smoother (Phase 3) can't create a feedback loop.
+/// The Reverser edits events in place; the Smoother (Phase 3) posts new ones, all tagged, so it
+/// can't create a feedback loop.
 enum SyntheticEvent {
     /// Written into the event-source user-data field of every event Sleight posts.
     /// The value is "SLEIGHT" in ASCII: unlikely to collide with another app's tag.

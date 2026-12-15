@@ -395,3 +395,90 @@ Driven from `config.json`, the launcher opened with `open`, and CS2 started "fro
 - [x] 132 unit tests pass (was 94): launcher bundle ID and names, Windows ↔ Mac paths, reading `argv` bytes, learning launch details (steam_appid.txt and appmanifest), Steam's ready rule, CrossOver's env output, shortcut matching for the icon, the launcher's Info.plist, which launchers are wanted, health (waiting / working / not checked / broken), every sentence, the fullscreen rule, matching a launcher-started game to its profile. Retired with the manual acceleration setting: 3 config tests.
 - [x] The real maker made a test launcher in the scratchpad: signed ad hoc, no quarantine flag, game keys and details in Info.plist, CS2's icon and Steam's shortcut found by their plist keys; a second sync skipped it (1 ms). Opened with a missing game it stopped and left a `gameMissing` report; with a missing bottle, `bottleMissing` (no bottle was created). Then unregistered and removed.
 - [x] Screenshots of the built views (editor steps in five states, the menu's three Game Mode lines, Settings, the turn-off alert), light and dark.
+
+---
+
+## Phase 3a — Spike: smoothed scrolls in real apps
+
+`spikes/smooth-post` in wheel mode swallows the wheel's notches and replays them smoothed (3A-a: 120 px a notch; 3B-a: each glide finishes in about 200 ms). It doesn't decide the feel. It decides **which phase scheme the Smoother posts** and whether any app misbehaves. Each scheme is one run.
+
+### Setup
+- **Quit Sleight** (the spike handles the wheel itself, reverse included).
+- Claude starts the spike for each scheme: `./smooth-post wheel --reverse --phases none|scroll|momentum`.
+- Have ready: a long web page in Safari and in Chrome, a Finder window with many files (list view), an Xcode source file, a multi-page PDF in Preview, an Ableton set (Arrangement view and a long browser list).
+
+### For each scheme × each app
+1. **Single notches, slow:** each moves the same short distance and glides to a stop. No jump at the start, no creep at the end.
+2. **Fast spin:** keeps up, no lag that builds up, no jumps.
+3. **Reverse mid-glide:** stops and goes the other way at once; no tug of war.
+4. **At the top or bottom edge:** rubber-band (if the app has one) springs back and doesn't stay stretched.
+5. **After stopping:** nothing keeps moving on its own (no stuck momentum); the next trackpad scroll behaves normally.
+6. **Double scrolling:** one notch never moves twice as far (the app isn't also seeing the original notch).
+7. **Hover during a glide:** move the pointer to another window mid-glide (note what happens; expected: the rest goes to the new window).
+
+### Results
+
+| App | none | scroll | momentum |
+|---|---|---|---|
+| Safari | fine, no stretch at edges | fine (stretch: unsure) | fine, stretches and springs back |
+| Chrome | fine, no stretch at edges | fine (stretch: unsure) | fine, stretches and springs back |
+| Finder | fine, no stretch at edges | fine (stretch: unsure) | fine, stretches and springs back |
+| Xcode | fine, no stretch at edges | fine (stretch: unsure) | fine, stretches and springs back |
+| Preview | fine, no stretch at edges | fine (stretch: unsure) | fine, stretches and springs back |
+| Ableton | fine, no stretch at edges | fine (stretch: unsure) | fine, stretches and springs back |
+
+**scroll (Grimm, 2026-12-15):** fine in every check. Fast spins felt the same as slow ones. That's expected: the spike has no fast-spin boost yet (3C-b comes in 3b), so every notch is 120 px however fast it comes.
+
+**none (Grimm, 2026-12-15):** felt the same as scroll phases, except that pages **don't stretch at all** at the top or bottom (a hard stop, like an unsmoothed wheel).
+
+**momentum (Grimm, 2026-12-15):** stops cleanly, nothing keeps moving or drifts; pages stretch at the edges and spring back; feels clean. Grimm thinks pages didn't stretch in the scroll run, but isn't sure.
+
+### Measured (Claude, 2026-12-15)
+- The display link runs on a background thread's run loop (the tap's thread in Sleight): **60.0 Hz** on the built-in display (max 60 fps), paused when idle.
+- 3 notches 120 ms apart posted exactly −360 px in 32–33 frames (~0.55 s): the sub-pixel carry adds up exactly.
+- Posting straight to an app (`postToPid`, window fields set) didn't scroll a background Finder window, with or without phases: scrolls only land through the normal path, so the app checks need the real wheel and pointer.
+
+---
+
+## Phase 3b — The Smoother, in Sleight (no UI yet)
+
+### Setup
+- Sleight from the current build, with `"enabled" : true` under `global.scroll.smooth` in `~/Library/Application Support/Sleight/config.json`. Settings still shows the greyed placeholder; that's expected until 3c.
+- Tuning goes through the same file: add `"step"` (pixels a notch, default 120) and `"durationMs"` (how long a glide takes, default 200) next to `"enabled"`. Saved edits apply at once, no restart.
+
+### 1. The 3a checks again, now in Sleight
+In Safari, Chrome, Finder, Xcode, Preview and Ableton: slow notches; fast spin; reverse mid-glide; past the top and bottom edge (stretches and springs back); nothing keeps moving after you stop; one notch never moves twice as far (double scroll); pointer onto another window mid-glide.
+
+### 2. Fast spins (3C-b)
+- [ ] A long, fast spin goes clearly further than the same number of slow notches.
+- [ ] A slow notch right after it is back to one step.
+- [ ] Turning back mid-spin goes the other way at once, without the boost carrying over.
+- Feel: too much, too little, about right?
+
+### 3. Reverse
+- [ ] With `reverseWheel` on, the direction is the same as before smoothing.
+- [ ] With it off (Settings), the glide goes the other way.
+
+### 4. Modifier keys
+- [ ] ⌘+scroll zooms where it did before (Preview, Ableton).
+- [ ] Shift+scroll scrolls sideways where it did before (a wide page in Safari, Ableton's arrangement).
+- Note any app where a modifier+scroll does something different from before.
+
+### 5. Profiles
+- [ ] A profile with `"whileFront": {"scroll": {"smooth": false}}`: in that app the wheel is notched again (unsmoothed, still reversed if on); back to smooth when another app is in front.
+- [ ] A profile that leaves smoothing out follows the global setting.
+
+### 6. Never the trackpad
+- [ ] Trackpad scrolling and its momentum are exactly as before (hard rule 3).
+
+### 7. Ending a glide early
+- [ ] Spin, and quit Sleight from its menu mid-glide: scrolling stops at once, and the next trackpad scroll in that app behaves normally.
+- [ ] Optional: spin and close the lid mid-glide; after wake, scrolling is normal.
+
+### 8. Tuning
+- [ ] Try `step` 60 and 200, `durationMs` 120 and 400: each applies on save, and feels as described (shorter/longer notch, snappier/floatier).
+- Settle the defaults: what step and duration feel right?
+
+### Scripted (Claude, 2026-12-15)
+- 162 unit tests pass (29 new: the engine's distances, fast-spin boost, phase labels and stop; routing with smoothing; notch direction; config values and guard rails).
+- One fake wheel notch (line units, untagged, posted at the HID level) with smoothing on: Sleight posted 17 events adding up to exactly 120 px, reversed, all continuous and tagged: scroll began, changed ×2, ended; momentum begin, continue ×11, end. Tap created with the existing permission (no re-grant needed after this rebuild).

@@ -1,11 +1,13 @@
 import CoreGraphics
 
-/// What the tap needs to know for each scroll event. Comes from the config (`global.scroll`).
-/// Phase 3 adds the Smoother's settings here.
+/// What the tap needs to know for each scroll event: the config's `global.scroll`, with the
+/// front app's profile applied (ProfileEngine).
 struct ScrollSettings: Equatable, Sendable {
     /// Flip the wheel's direction, both axes (decided 2026-12-14: one switch, like macOS's own
     /// natural-scrolling switch, which also covers both axes).
     var reverse: Bool
+    /// Smooth the wheel with these settings; nil while smoothing is off.
+    var smooth: SmoothSettings? = nil
 }
 
 /// The two scroll axes, and the three event fields that carry each one.

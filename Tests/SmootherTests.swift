@@ -1,0 +1,320 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+/// Drives a Smoother the way the display link does: frames every 1/60 s.
+private struct Run {
+    var smoother = Smoother()
+    var time = 100.0
+    var outputs: [Smoother.Output] = []
+    let settings = SmoothSettings(step: 120, duration: 0.2)
+    static let frame = 1.0 / 60
+
+    mutating func notch(_ direction: Double, vertical: Bool = true) {
+        smoother.notch(vertical: vertical, direction: direction, at: time, settings: settings)
+    }
+
+    /// Runs `count` frames (or until idle, when nil; at most 10 s).
+    mutating func frames(_ count: Int? = nil) {
+        var n = 0
+        while count.map({ n < $0 }) ?? !smoother.isIdle, n < 600 {
+            time += Self.frame
+            smoother.frame(dt: Self.frame, at: time) { outputs.append($0) }
+            n += 1
+        }
+    }
+
+    /// Waits without frames (as if notches were spaced out), then a notch.
+    mutating func wait(_ seconds: Double) { time += seconds }
+
+    var verticalTotal: Int { outputs.reduce(0) { $0 + Int($1.vertical) } }
+    var horizontalTotal: Int { outputs.reduce(0) { $0 + Int($1.horizontal) } }
+    var scrollPhases: [Smoother.ScrollPhase] { outputs.map(\.scroll).filter { $0 != .none } }
+    var momentumPhases: [Smoother.MomentumPhase] { outputs.map(\.momentum).filter { $0 != .none } }
+}
+
+@Suite("Smoother: distance")
+struct SmootherDistanceTests {
+    @Test func oneNotchScrollsExactlyOneStep() {
+        var run = Run()
+        run.notch(1)
+        run.frames()
+        #expect(run.verticalTotal == 120)
+        #expect(run.smoother.isIdle)
+    }
+
+    @Test func slowNotchesAddUpExactly() {
+        var run = Run()
+        for _ in 0..<5 {
+            run.notch(-1)
+            run.frames(6)   // 100 ms between notches: too slow for the fast-spin boost
+        }
+        run.frames()
+        #expect(run.verticalTotal == -600)
+    }
+
+    @Test func glideFinishesInAboutTheDuration() {
+        var run = Run()
+        run.notch(1)
+        run.frames()
+        // 98 % by 200 ms, the last half pixel a little later: well under half a second.
+        let seconds = Double(run.outputs.count) * Run.frame
+        #expect(seconds < 0.45)
+        // Eases out: the first frame moves more than the last moving frame.
+        let moving = run.outputs.map(\.vertical).filter { $0 != 0 }
+        #expect(moving.first! > moving.last!)
+    }
+
+    @Test func turningBackCancelsWhatIsLeft() {
+        var run = Run()
+        run.notch(1)
+        run.frames(3)
+        let before = run.verticalTotal
+        run.notch(-1)
+        run.frames()
+        #expect(before > 0 && before < 120)
+        #expect(run.verticalTotal == before - 120)   // the rest of the first notch was dropped
+    }
+
+    @Test func horizontalIsItsOwnAxis() {
+        var run = Run()
+        run.notch(1, vertical: false)
+        run.frames()
+        #expect(run.horizontalTotal == 120)
+        #expect(run.verticalTotal == 0)
+    }
+
+    @Test func bothAxesAtOnce() {
+        var run = Run()
+        run.notch(1)
+        run.notch(-1, vertical: false)
+        run.frames()
+        #expect(run.verticalTotal == 120)
+        #expect(run.horizontalTotal == -120)
+    }
+
+    @Test func stepAndDurationComeFromTheLatestNotch() {
+        var run = Run()
+        run.smoother.notch(vertical: true, direction: 1, at: run.time,
+                           settings: SmoothSettings(step: 40, duration: 0.5))
+        run.frames()
+        #expect(run.verticalTotal == 40)
+    }
+}
+
+@Suite("Smoother: fast spins (3C-b)")
+struct SmootherBoostTests {
+    @Test func fastNotchesScrollFurther() {
+        var run = Run()
+        for _ in 0..<10 {
+            run.notch(1)
+            run.frames(1)   // 17 ms apart: a fast spin
+        }
+        run.frames()
+        #expect(run.verticalTotal > 10 * 120)
+    }
+
+    @Test func boostIsCapped() {
+        var run = Run()
+        let notches = 200
+        for _ in 0..<notches {
+            run.notch(1)
+            run.frames(1)
+        }
+        run.frames()
+        #expect(run.verticalTotal <= notches * 120 * 4)
+        #expect(run.verticalTotal > notches * 120 * 3)   // a long spin reaches the cap
+    }
+
+    @Test func aPauseEndsTheBoost() {
+        var run = Run()
+        for _ in 0..<10 { run.notch(1); run.frames(1) }
+        run.frames()
+        let afterSpin = run.verticalTotal
+        run.wait(0.5)
+        run.notch(1)
+        run.frames()
+        #expect(run.verticalTotal - afterSpin == 120)
+    }
+
+    @Test func turningBackEndsTheBoost() {
+        var run = Run()
+        for _ in 0..<10 { run.notch(1); run.frames(1) }
+        let beforeTurn = run.verticalTotal
+        run.notch(-1)
+        run.frames()
+        #expect(run.verticalTotal - beforeTurn == -120)
+    }
+}
+
+@Suite("Smoother: phase labels (3a)")
+struct SmootherPhaseTests {
+    @Test func oneNotchIsAGestureThenMomentum() {
+        var run = Run()
+        run.notch(1)
+        run.frames()
+        #expect(run.scrollPhases.first == .began)
+        #expect(run.scrollPhases.last == .ended)
+        #expect(run.scrollPhases.filter { $0 == .began }.count == 1)
+        #expect(run.scrollPhases.filter { $0 == .ended }.count == 1)
+        #expect(run.momentumPhases.first == .begin)
+        #expect(run.momentumPhases.last == .end)
+        #expect(run.momentumPhases.dropFirst().dropLast().allSatisfy { $0 == .continue })
+    }
+
+    @Test func gestureEndsBeforeMomentumBegins() {
+        var run = Run()
+        run.notch(1)
+        run.frames()
+        let ended = run.outputs.firstIndex { $0.scroll == .ended }!
+        let begin = run.outputs.firstIndex { $0.momentum == .begin }!
+        #expect(ended < begin)
+        // Labels never mix: an event is either part of the gesture or of the momentum.
+        #expect(run.outputs.allSatisfy { $0.scroll == .none || $0.momentum == .none })
+    }
+
+    @Test func aNotchDuringMomentumEndsItAndStartsAGesture() {
+        var run = Run()
+        run.notch(1)
+        run.frames(8)   // past the gesture window: coasting
+        #expect(run.momentumPhases.contains(.begin))
+        let mark = run.outputs.count
+        run.notch(1)
+        run.frames()
+        let after = Array(run.outputs[mark...])
+        #expect(after.first?.momentum == .end)
+        #expect(after.dropFirst().first?.scroll == .began)
+    }
+
+    @Test func notchesThatKeepComingStayOneGesture() {
+        var run = Run()
+        for _ in 0..<5 { run.notch(1); run.frames(2) }   // 33 ms apart, inside the window
+        run.frames()
+        #expect(run.scrollPhases.filter { $0 == .began }.count == 1)
+    }
+
+    @Test func endsIdleWithEverythingClosed() {
+        var run = Run()
+        run.notch(1)
+        run.frames()
+        #expect(run.smoother.isIdle)
+        let mark = run.outputs.count
+        run.frames(5)
+        #expect(run.outputs.count == mark)   // nothing posted once idle
+    }
+
+    @Test func stopClosesTheGestureAndDropsTheRest() {
+        var run = Run()
+        run.notch(1)
+        run.frames(2)
+        run.smoother.stop { run.outputs.append($0) }
+        #expect(run.outputs.last == Smoother.Output(scroll: .ended))
+        #expect(run.smoother.isIdle)
+        #expect(run.verticalTotal < 120)
+    }
+
+    @Test func stopClosesMomentum() {
+        var run = Run()
+        run.notch(1)
+        run.frames(8)
+        run.smoother.stop { run.outputs.append($0) }
+        #expect(run.outputs.last == Smoother.Output(momentum: .end))
+    }
+
+    @Test func stopWhenIdlePostsNothing() {
+        var run = Run()
+        run.smoother.stop { run.outputs.append($0) }
+        #expect(run.outputs.isEmpty)
+    }
+}
+
+/// Stands in for the SmoothAnimator: records what the router hands it.
+private final class FakeSink: NotchSink {
+    var accepts = true
+    var taken: [(reverse: Bool, settings: SmoothSettings)] = []
+    func take(_ event: CGEvent, reverse: Bool, settings: SmoothSettings) -> Bool {
+        taken.append((reverse, settings))
+        return accepts
+    }
+}
+
+@Suite("Routing with smoothing on")
+struct SmoothRoutingTests {
+    let smoothOn = ScrollSettings(reverse: true, smooth: .standard)
+
+    @Test func wheelGoesToTheSmootherUntouched() {
+        let sink = FakeSink()
+        let event = ScrollEventFactory.wheel(vertical: .oneNotch)
+        let before = ScrollEventFactory.deltas(event, .vertical)
+        #expect(ScrollRouter.route(event, settings: smoothOn, smoother: sink) == .smoothed)
+        #expect(sink.taken.count == 1 && sink.taken[0].reverse && sink.taken[0].settings == .standard)
+        #expect(ScrollEventFactory.deltas(event, .vertical) == before)   // the Smoother reverses, not the router
+    }
+
+    @Test func trackpadNeverReachesTheSmoother() {
+        let sink = FakeSink()
+        #expect(ScrollRouter.route(ScrollEventFactory.continuous(verticalPixels: 40), settings: smoothOn, smoother: sink) == .ignoredContinuous)
+        #expect(sink.taken.isEmpty)
+    }
+
+    @Test func ownEventsNeverReachTheSmoother() {
+        let sink = FakeSink()
+        let event = ScrollEventFactory.wheel(vertical: .oneNotch)
+        SyntheticEvent.tag(event)
+        #expect(ScrollRouter.route(event, settings: smoothOn, smoother: sink) == .ignoredSynthetic)
+        #expect(sink.taken.isEmpty)
+    }
+
+    @Test func smoothingOffSkipsTheSmoother() {
+        let sink = FakeSink()
+        #expect(ScrollRouter.route(ScrollEventFactory.wheel(vertical: .oneNotch), settings: ScrollSettings(reverse: true), smoother: sink) == .reversed)
+        #expect(sink.taken.isEmpty)
+    }
+
+    @Test func aSmootherThatCantTakeItLeavesItToTheReverser() {
+        let sink = FakeSink()
+        sink.accepts = false
+        let event = ScrollEventFactory.wheel(vertical: .oneNotch)
+        let before = ScrollEventFactory.deltas(event, .vertical)
+        #expect(ScrollRouter.route(event, settings: smoothOn, smoother: sink) == .reversed)
+        #expect(ScrollEventFactory.deltas(event, .vertical) == before.negated())
+    }
+
+    @Test func notchDirectionIsTheSignOnly() {
+        #expect(SmoothAnimator.direction(of: .oneNotch) == 1)
+        #expect(SmoothAnimator.direction(of: .fastSpin) == 1)   // macOS's ×9 still counts as one notch
+        #expect(SmoothAnimator.direction(of: AxisDelta.fastSpin.negated()) == -1)
+        #expect(SmoothAnimator.direction(of: .zero) == 0)
+        #expect(SmoothAnimator.direction(of: AxisDelta(line: -1, point: 0, fixed: 0)) == -1)
+    }
+}
+
+@Suite("Smooth settings in the config")
+struct SmoothConfigTests {
+    @Test func defaults() {
+        let smooth = SleightConfig().global.scroll.smooth
+        #expect(!smooth.enabled)
+        #expect(smooth.settings == .standard)
+        #expect(SleightConfig().scrollSettings.smooth == nil)
+    }
+
+    @Test func readsStepAndDuration() throws {
+        let config = try decodeSmooth(#"{"enabled":true,"step":80,"durationMs":300}"#)
+        #expect(config.scrollSettings.smooth == SmoothSettings(step: 80, duration: 0.3))
+    }
+
+    @Test func handEditsOutOfRangeAreKeptInBounds() throws {
+        let config = try decodeSmooth(#"{"enabled":true,"step":0,"durationMs":99999}"#)
+        #expect(config.scrollSettings.smooth == SmoothSettings(step: 10, duration: 1))
+    }
+
+    @Test func aBadValueTakesTheDefault() throws {
+        let config = try decodeSmooth(#"{"enabled":true,"step":"far"}"#)
+        #expect(config.global.scroll.smooth.step == SmoothSettings.standard.step)
+        #expect(config.global.scroll.smooth.enabled)
+    }
+
+    private func decodeSmooth(_ smooth: String) throws -> SleightConfig {
+        try JSONDecoder().decode(SleightConfig.self, from: Data(#"{"global":{"scroll":{"smooth":\#(smooth)}}}"#.utf8))
+    }
+}

@@ -26,6 +26,8 @@ final class TapSupervisor {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var timerInterval: TimeInterval = 0
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// Observers on the app's own notification center (screen changes), not NSWorkspace's.
+    @ObservationIgnored private var appObservers: [NSObjectProtocol] = []
 
     /// Check often while waiting for the permission, so the onboarding window reacts quickly;
     /// rarely once everything works, where the check is only a safety net.
@@ -38,6 +40,7 @@ final class TapSupervisor {
 
     func start() {
         observeWakeAndSessionChanges()
+        observeSleepAndScreens()
         check()
     }
 
@@ -47,6 +50,8 @@ final class TapSupervisor {
         let center = NSWorkspace.shared.notificationCenter
         observers.forEach(center.removeObserver)
         observers.removeAll()
+        appObservers.forEach(NotificationCenter.default.removeObserver)
+        appObservers.removeAll()
         tap.stop()
     }
 
@@ -91,6 +96,27 @@ final class TapSupervisor {
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
         }
+    }
+
+    /// The Smoother (Phase 3): a glide in progress is closed before sleep, so no app wakes up
+    /// mid-scroll; and its display links follow the screens (one per screen, for its refresh rate).
+    private func observeSleepAndScreens() {
+        let sleep = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tap.endGlide() }
+        }
+        observers.append(sleep)
+
+        let screens = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                Log.tap.notice("Screens changed: display links rebuilt")
+                self?.tap.screensChanged()
+            }
+        }
+        appObservers.append(screens)
     }
 
     private func observeWakeAndSessionChanges() {

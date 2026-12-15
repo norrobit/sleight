@@ -12,12 +12,21 @@ enum ScrollRouter {
         case ignoredInactive
         /// Wheel event, reversed in place.
         case reversed
+        /// Wheel event, handed to the Smoother (reversed there if reverse is on). The tap
+        /// swallows the original; the Smoother posts the glide.
+        case smoothed
     }
 
+    /// `smoother` is nil in tests, and if the tap has none: then smoothing is skipped and the
+    /// event is only reversed.
     @discardableResult
-    static func route(_ event: CGEvent, settings: ScrollSettings) -> Outcome {
+    static func route(_ event: CGEvent, settings: ScrollSettings, smoother: NotchSink? = nil) -> Outcome {
         if SyntheticEvent.isTagged(event) { return .ignoredSynthetic }
         guard DeviceClassifier.source(of: event) == .wheel else { return .ignoredContinuous }
+        if let smooth = settings.smooth, let smoother,
+           smoother.take(event, reverse: settings.reverse, settings: smooth) {
+            return .smoothed
+        }
         guard settings.reverse else { return .ignoredInactive }
         Reverser.reverse(event)
         return .reversed

@@ -8,7 +8,8 @@ import Foundation
 /// On a dedicated thread the callback only competes with itself.
 ///
 /// What the callback does is in `handle(_:_:)` and `ScrollRouter`. Hard rule 5: it stays minimal,
-/// with no I/O and no allocation on the scroll path.
+/// with no I/O and no allocation on the scroll path. The Smoother's glides play on this thread
+/// too (`SmoothAnimator`), between scroll events.
 final class ScrollTap: @unchecked Sendable {
     // @unchecked Sendable: `port` and `thread` are only touched while holding `lock`.
 
@@ -55,6 +56,17 @@ final class ScrollTap: @unchecked Sendable {
         lock.withLock { tearDownLocked() }
     }
 
+    /// Main thread: screens were added, removed or changed; the Smoother follows them.
+    @MainActor
+    func screensChanged() {
+        lock.withLock { thread?.animator?.screensChanged() }
+    }
+
+    /// Any thread: ends a glide in progress (before sleep), closing its scroll labels.
+    func endGlide() {
+        lock.withLock { thread?.animator?.stopSoon() }
+    }
+
     var isInstalled: Bool {
         lock.withLock { port.map(CFMachPortIsValid) ?? false }
     }
@@ -88,6 +100,10 @@ final class ScrollTap: @unchecked Sendable {
         newThread.qualityOfService = .userInteractive
         newThread.start()
         newThread.waitUntilRunning()
+        // Display links come from NSScreen, so they're made here on the main thread
+        // (ensureRunning's caller, TapSupervisor, is main-actor) and handed to the tap thread.
+        let animator = newThread.animator
+        MainActor.assumeIsolated { animator?.screensChanged() }
 
         CGEvent.tapEnable(tap: newPort, enable: true)
         port = newPort
@@ -117,7 +133,11 @@ final class ScrollTap: @unchecked Sendable {
                 Thread.sleep(forTimeInterval: 3)
             }
             #endif
-            ScrollRouter.route(event, settings: settings.current)
+            // The Smoother belongs to this thread (see TapThread), so it's found through it.
+            let smoother = (Thread.current as? TapThread)?.animator
+            if ScrollRouter.route(event, settings: settings.current, smoother: smoother) == .smoothed {
+                return nil   // swallowed: the Smoother posts it as a glide
+            }
 
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // macOS switched the tap off. Switch it straight back on (hard rule 5).
@@ -155,13 +175,17 @@ final class ScrollTap: @unchecked Sendable {
     #endif
 }
 
-/// The thread that runs the tap's run loop. Started once per tap, stopped when the tap is removed.
+/// The thread that runs the tap's run loop, and the Smoother's display links (Phase 3).
+/// Started once per tap, stopped when the tap is removed.
 private final class TapThread: Thread, @unchecked Sendable {
-    // @unchecked Sendable: `runLoop` is written once, before `running` is signalled,
-    // and only read after waiting on it.
+    // @unchecked Sendable: `runLoop` and `animator` are written once, before `running` is
+    // signalled, and only read after waiting on it (or on this thread).
     private let source: CFRunLoopSource
     private var runLoop: CFRunLoop?
+    /// The Smoother's driver. Made on this thread, used on this thread.
+    private(set) var animator: SmoothAnimator?
     private let running = DispatchSemaphore(value: 0)
+    private let closed = DispatchSemaphore(value: 0)
 
     init(source: CFRunLoopSource) {
         self.source = source
@@ -171,16 +195,24 @@ private final class TapThread: Thread, @unchecked Sendable {
         let loop = CFRunLoopGetCurrent()!
         CFRunLoopAddSource(loop, source, .commonModes)
         runLoop = loop
+        animator = SmoothAnimator(runLoop: loop)
         running.signal()
         CFRunLoopRun()   // returns after stopRunLoop()
+        // Still on this thread: close any glide so no app is left mid-scroll, drop the links.
+        animator?.detach()
+        closed.signal()
     }
 
     func waitUntilRunning() {
         running.wait()
     }
 
+    /// Stops the run loop and waits (briefly) for the thread to close any glide, so quitting
+    /// Sleight mid-glide still sends the closing scroll labels.
     func stopRunLoop() {
-        if let runLoop { CFRunLoopStop(runLoop) }
+        guard let runLoop else { return }
+        CFRunLoopStop(runLoop)
+        _ = closed.wait(timeout: .now() + 0.5)
     }
 }
 

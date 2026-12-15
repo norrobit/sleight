@@ -845,3 +845,59 @@ Rejected: launcher-first titles (N2), a short form (N3).
 - **W1:** where the launcher itself may be behind (CrossOver changed, the game didn't start, no Game Mode), step 4 and the no-Game-Mode banner end with "Start it once from Steam, then try the launcher again. If it still fails, Sleight may need an update." It replaces "The launcher may need an update.", which pointed at something nothing in the window can do: a launcher is only updated by a newer Sleight, which rewrites its launchers on start (helper fingerprint). A Steam start re-learns the launch details, which fixes stale ones. One constant (`LauncherText.tryAgain`) feeds both. Rejected: W2 ("Sleight may need an update." alone, no first step).
 - **What happens behind it:** CrossOver changed → a spike on the new CrossOver, then the launcher is adjusted; the game didn't start → stale details (fixed by the Steam start) or the same as CrossOver changed; no Game Mode → a spike on what the new macOS needs, then the launcher's Info.plist keys. A rebuilt Sleight rewrites every launcher by itself.
 - Rendered: step 4 wraps to three lines at the editor's default and narrowest widths, light and dark.
+
+---
+
+## 2026-12-15 · Phase 3 · Smooth scrolling: model and controls (Grimm)
+
+Before any Phase 3 code. Studied, not copied: LinearMouse's smoothed scrolling (`SmoothedScrollingEngine.swift`, `SmoothedScrollingTransformer.swift`, MIT). It feeds macOS's point deltas into a velocity model with decay (a push that coasts), runs a 120 Hz timer, posts pixel events with scroll and momentum phases, and smooths trackpads too. Sleight takes a different model (3A) and never touches trackpads (hard rule 3).
+
+**Build order (same pattern as Phase 2, each with its own check):** 3a spike (how apps take Sleight's synthetic pixel scrolls with phases; a display-synced loop on the tap's thread), 3b engine with no UI (defaults tuned by feel through `config.json`), 3c UI (mockups and screenshots first), 3d test pass.
+
+**Decided (Grimm, all as recommended):**
+- **3A-a · One notch = a fixed distance (the step).** Each notch adds exactly one step to where the scroll is heading, and the scroll eases there. The Smoother counts notches (the sign of each wheel event) and ignores macOS's own wheel acceleration (Phase 0: fast spins arrive multiplied up to ×9), so a step is always the same distance. Rejected: 3A-b (macOS's distances × a multiplier: "step" would stop being a distance), 3A-c (a push that coasts, LinearMouse's model: distance would depend on two settings working together).
+- **3B-a · "Speed" = how quickly each glide finishes, snappy to floaty** (the glide's duration). With step being the distance, a speed multiplier would only repeat it. Rejected: 3B-b (speed = how much faster fast spins get).
+- **3C-b · Fast spins get a gentle, fixed boost when notches come quickly**: internal, not a setting, tuned in 3b. Rejected: 3C-a (none: tedious on long pages), 3C-c (a third slider).
+- **3D · How the controls look: chosen from mockups in 3c.** Claude's lean: two plain sliders with labelled ends, no numbers (3D-a); also mocked: sliders showing values (3D-b), presets plus Custom (3D-c).
+- **3E-a · Live preview: a small sample panel under the sliders** that the wheel scrolls with the settings as they are being dragged. Rejected: 3E-b (a curve drawing: shape, not feel), 3E-c (none).
+- **3F · Behaviour:**
+  - Speed and step are global only. A profile's smoothing keeps its three choices, Same as Sleight / On / Off (like reverse), which become live in 3c. Confirmed after Grimm asked whether On / Off would do: with only two, a profile pins whatever Settings said when it was made, so a later change in Settings wouldn't reach that app. "Same as Sleight" follows it.
+  - Horizontal scrolling (shift+wheel, a tilt wheel) is smoothed with the same settings.
+  - Changes apply live, no Apply button; a "Restore defaults" button.
+  - While smoothing is off, its sliders are hidden, not greyed.
+  - Reduce Motion doesn't switch smoothing off: the user turned it on themselves.
+
+**Architecture (Claude, for review):** the tap callback swallows a wheel event and only notes the notch (direction, axis, time): arithmetic, no allocation (hard rule 5). The animation runs on the tap's own thread, synced to the display under the pointer, so tap and animation share state without locks and a main-thread stall can't make scrolling hitch; it stops when the glide ends (no CPU at rest). Reverse flips a notch before smoothing. Posted events are pixel, continuous, tagged (hard rule 4). If the tap is removed, the Mac sleeps or smoothing is switched off mid-glide, Sleight posts an "ended" event so no app is left mid-scroll.
+
+### 2026-12-15 · 3a spike: first findings (Claude)
+- **A display link drives the glide on a background thread.** `NSScreen.displayLink(target:selector:)` (macOS 14+) added to a non-main thread's run loop fires there at the display's rate (60.0 Hz on the built-in display), and pauses cleanly when idle. So the Smoother can share the tap's thread, as planned (3F architecture).
+- **The 3A-a model adds up exactly:** 3 notches × 120 px posted −360 px; whole pixels per event, the fraction carried to the next.
+- **Scrolls posted to one app directly (`postToPid`) don't scroll a background window** (Finder, with and without phases), so phase behaviour per app is checked with the real wheel by Grimm (docs/testing.md, Phase 3a). Not a path Sleight would use anyway.
+- Still open: which phase scheme (none / scroll / momentum) each test app handles well.
+
+### 2026-12-15 · 3a closed: the Smoother posts scroll, then momentum (Grimm)
+Grimm ran all three schemes with the real wheel in Safari, Chrome, Finder, Xcode, Preview and Ableton (docs/testing.md, Phase 3a):
+- **none:** fine, but pages never stretch at the edges (a hard stop, like an unsmoothed wheel).
+- **scroll** (began/changed/ended): fine; whether pages stretched: Grimm isn't sure (probably not).
+- **momentum** (scroll phases while notches arrive, the rest of the glide as momentum begin/continue/end): fine, stops cleanly with no drift, pages stretch and spring back, feels clean.
+
+**Decision: scroll then momentum.** While notches keep coming, the glide is a gesture (scroll phase began, changed); once ~60 ms pass with no notch, it ends the gesture and posts the rest as momentum, closed by "momentum ended". A new notch during momentum ends it and starts a new gesture. Why: it passed every check and is the only scheme confirmed to rubber-band like a trackpad; the coasting end is labelled the way apps expect. Rechecking "scroll"'s edges couldn't change the pick.
+Also seen: fast spins feel like slow ones in the spike (no boost yet; 3C-b is built in 3b).
+
+---
+
+## 2026-12-15 · Phase 3b · The Smoother engine, built (awaiting Grimm's test pass)
+
+**Built:**
+- `Core/Smoother.swift`: the pure engine (no clock, events or threads). Notch counting with sign only (3A-a); exponential ease where `duration` = 4 time constants (≈ 98 % done), finished below half a pixel; whole pixels per event with the fraction carried, so N slow notches are exactly N steps; a notch against the glide drops what's left; labels per 3a.
+- `Core/SmoothAnimator.swift`: the driver on the tap thread. One display link per screen, made on the main thread (they come from `NSScreen`) and handed over with `CFRunLoopPerformBlock`; the glide plays on the screen under the pointer when it starts (`CGGetDisplaysWithPoint`, no AppKit off the main thread). Posts pixel events with the phase fields, the last notch's modifier flags, and the tag. Rebuilt when screens change; glides closed before sleep, when the tap is removed and when Sleight quits (the tap thread now waits up to 0.5 s for that on the way out).
+- `ScrollRouter` hands wheel events to the Smoother when smoothing is on (it reverses there) and the tap swallows the original; if the Smoother can't take it (no display link yet), the event is only reversed, as before. The tap callback reaches the Smoother through its own thread, no lock.
+- Config: `global.scroll.smooth` gains `step` (px, default 120) and `durationMs` (default 200); out-of-range hand edits are held to 10–1000 px and 50–1000 ms (guard rails only; the sliders' ranges come with the UI in 3c). `ScrollSettings` carries `smooth: SmoothSettings?` (nil = off); a profile still only switches smoothing on or off (3F).
+- No UI changes: the Settings toggle and the profile pop-up stay greyed until 3c.
+
+**Made during the build, not decided beforehand (internal; for Grimm to confirm or change):**
+- **Fast-spin boost constants** (3C-b): a notch within 60 ms of the last one on the same axis adds ×0.15 to the multiplier, up to ×4; any slower notch or a turn-back resets it to ×1. Tracked per axis, so a notch on the other axis doesn't count. Starting values, to tune by feel.
+- **Gesture window:** 60 ms with no notch ends the gesture and starts momentum (as in the spike).
+- **A screen change mid-glide ends the glide** (its display link is replaced).
+- **The glide stays on the display it started on** even if the pointer moves to another screen mid-glide; the next glide picks the new one.
+- **Modifier keys** of the latest notch are copied onto every event of the glide (so ⌘+scroll zoom keeps working); untested yet (testing.md 3b §4).

@@ -73,15 +73,33 @@ struct SleightConfig: Codable, Equatable, Sendable {
         }
     }
 
-    /// Smooth scrolling. A placeholder until Phase 3 builds the Smoother (decided 2026-12-15):
-    /// saved, shown greyed out in Settings, and does nothing yet. Phase 3 adds speed and step.
+    /// Smooth scrolling for the wheel (Phase 3, decisions 3A–3F). Off by default.
+    /// `step` and `durationMs` are global only; a profile can only switch smoothing on or off.
     struct Smooth: Codable, Equatable, Sendable {
         var enabled = false
+        /// Pixels one notch scrolls (the "step", 3A-a).
+        var step = SmoothSettings.standard.step
+        /// Milliseconds one notch's glide takes (the "speed", 3B-a).
+        var durationMs = SmoothSettings.standard.duration * 1000
+
+        /// Guard rails against a hand edit that would make scrolling useless. The sliders'
+        /// own ranges are decided with the UI (3c).
+        static let stepRange = 10.0...1000.0
+        static let durationRange = 50.0...1000.0
+
+        /// What the Smoother uses: the saved values, kept within the guard rails.
+        var settings: SmoothSettings {
+            SmoothSettings(step: step.clamped(to: Self.stepRange),
+                           duration: durationMs.clamped(to: Self.durationRange) / 1000)
+        }
 
         init() {}
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+            let defaults = Smooth()
+            enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? defaults.enabled
+            step = (try? c.decodeIfPresent(Double.self, forKey: .step)) ?? defaults.step
+            durationMs = (try? c.decodeIfPresent(Double.self, forKey: .durationMs)) ?? defaults.durationMs
         }
     }
 
@@ -161,6 +179,13 @@ enum AccelerationSetting: String, Codable, Equatable, Sendable {
 extension SleightConfig {
     /// What the scroll tap needs from the config.
     var scrollSettings: ScrollSettings {
-        ScrollSettings(reverse: global.scroll.reverseWheel)
+        let smooth = global.scroll.smooth
+        return ScrollSettings(reverse: global.scroll.reverseWheel, smooth: smooth.enabled ? smooth.settings : nil)
+    }
+}
+
+private extension Double {
+    func clamped(to range: ClosedRange<Double>) -> Double {
+        isFinite ? min(max(self, range.lowerBound), range.upperBound) : range.lowerBound
     }
 }

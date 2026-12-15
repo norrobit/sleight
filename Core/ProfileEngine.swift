@@ -16,7 +16,7 @@ enum ProfileEngine {
         /// a profile sets acceleration.
         var enforceAcceleration: Bool
         var reverse: Bool
-        /// Placeholder until Phase 3; carried so profiles are already right when it lands.
+        /// Smooth the wheel (Phase 3). Step and speed come from Sleight's settings, never a profile.
         var smooth: Bool
 
         /// Which settings the profile sets.

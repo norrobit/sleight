@@ -175,7 +175,10 @@ final class AppModel {
         }
         effective = new
 
-        scrollSettings.update(ScrollSettings(reverse: new.reverse))   // the tap sees it on the next scroll
+        // The tap sees it on the next scroll. Step and speed are global only (3F); the profile
+        // only decides whether smoothing is on.
+        let smooth = config.global.scroll.smooth.settings
+        scrollSettings.update(ScrollSettings(reverse: new.reverse, smooth: new.smooth ? smooth : nil))
 
         if new.profileSetsAcceleration {
             guard !userOverrodeProfileAcceleration else { return }

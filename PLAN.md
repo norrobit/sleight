@@ -2,7 +2,7 @@
 
 Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
 
-Status: **Phase 2 closed (15 Dec 2026): 2a–2c, 2d (Profiles window, pulled forward from Phase 4) and 2e (Game Mode launcher; Game Mode is launcher-only, forcing removed) all passed their checklists (docs/testing.md); decisions in docs/decisions.md. Next: Phase 3.** Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
+Status: **Phase 3 in progress (15 Dec 2026): model and controls decided (docs/decisions.md, 3A–3F); 3a spike closed (scroll then momentum phases); 3b (engine) built, awaiting test pass.** Phase 2 closed (15 Dec 2026): 2a–2c, 2d (Profiles window, pulled forward from Phase 4) and 2e (Game Mode launcher; Game Mode is launcher-only, forcing removed) all passed their checklists (docs/testing.md). Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
 
 ---
 
@@ -91,7 +91,7 @@ Config/
 ### 5.2 Smoother
 - On a wheel tick: add to a target distance and swallow the original event.
 - A display-synced loop (`CADisplayLink` via `NSScreen`/`NSView` on macOS 14+) eases toward the target and posts continuous pixel scroll events with proper began/changed/ended phases.
-- Tunables: step size, speed gain, duration/easing, acceleration on fast spins. **Step and speed are user-facing settings** (Goal 2); the others may stay internal or advanced, to be decided.
+- Tunables: step size, speed gain, duration/easing, acceleration on fast spins. **Step and speed are user-facing settings** (Goal 2); the others may stay internal or advanced, to be decided. **Decided 15 Dec 2026 (3A–3C):** step = distance per notch; speed = how quickly each glide finishes (duration); fast-spin boost fixed and internal; no separate gain.
 - Phase 0 finding: macOS hands the tap wheel deltas that are already accelerated on fast spins (see docs/decisions.md). A user-set "step" is only predictable if the Smoother counts notches (sign of each event) and applies its own distance and curve, so that's the likely approach. Confirm in Phase 3.
 - Hardest part, with the most tuning. Read LinearMouse's smoothed engine first. Known pitfall: smooth scrolling misbehaving in full-screen games, which is why game profiles bypass it.
 
@@ -186,6 +186,8 @@ Built in five steps, each with its own test pass (decided 15 Dec 2026): **2a** S
 Done when: launching CS2 flips acceleration off; alt-tabbing restores acceleration; quitting or killing the app restores everything (met in 2c). And, since 15 Dec 2026: CS2 started from its launcher gets full Game Mode, and a broken launcher is detected and reported (2e).
 
 ### Phase 3 — Smooth scrolling
+Built in four steps (decided 15 Dec 2026, docs/decisions.md 3A–3F): **3a** spike (synthetic pixel scrolls with phases in each test app; display-synced loop on the tap's thread); **3b** engine, no UI, defaults tuned through config.json; **3c** UI from mockups; **3d** test pass. One notch = a fixed distance (step); speed = how quickly each glide finishes; a fixed internal boost for fast spins; live preview panel.
+
 - Smoother with display-synced animation and phases.
 - Tuning UI with live preview, incl. the user-facing **speed** and **step** settings (Goal 2).
 - Test in Safari, Chromium, Finder, Xcode, a PDF viewer and Ableton (apps that handle phases differently).
