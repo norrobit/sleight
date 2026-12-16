@@ -973,3 +973,7 @@ With macOS's full curve (3C-d): "much better but a little bit too much now. Shou
 - **"Make how things are set now the Standard preset."** Standard and the defaults are now step 60 px (Step mark 2 of 10), speed 90 ms (Speed's fastest mark), with the soft start and fast spins at 75 %. One place sets both: `SmoothSettings.standard`; `SmoothScale.Preset.standard` points at the same marks (a test keeps them equal).
 - **Open:** Soft (100 px, 350 ms) and Quick (180 px, 115 ms) were placed around the old Standard (120 px, 200 ms). Quick is now slower than Standard and has a bigger step, so the three no longer read as an order.
 - **Re-spaced (Grimm: A).** Soft = 80 px, 200 ms (floatier, a little further); Quick renamed **Far** (first Long; renamed by Grimm, it clashed with the Step slider's "Long" label) = 120 px, 90 ms (Standard's snap, twice the distance). Values still placeholders until felt. Rendered light and dark.
+
+## 2026-12-16 · Phase 3 closed (Grimm)
+- **3d passed:** "everything holds up", the whole daily-use checklist, on the retuned build (f458727). PLAN's "done when" is met: as good as Mos/LinearMouse in daily use, no stuck momentum or double scrolling.
+- The preset values (Soft 80 px / 200 ms, Standard 60 px / 90 ms, Far 120 px / 90 ms) and the names stand. Phase 3 closed; Phase 4 (polish and release) next.

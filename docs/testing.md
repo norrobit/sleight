@@ -563,6 +563,9 @@ PLAN's "done when": smooth scrolling feels at least as good as Mos/LinearMouse i
 ### 4. The comparison
 - [ ] Next to Mos or LinearMouse (if you have one installed: quit Sleight first, never run both): Sleight feels at least as good. If not, which part: distance, speed, the tail, fast spins.
 
+### Run (Grimm, 2026-12-16)
+- **Everything holds up** (§1–4: the six apps, no stuck momentum or double scrolling, the trackpad untouched, the everyday cases, the comparison), on the retuned build (f458727): fast spins on macOS's curve at 75 %, soft start, Standard = 60 px / 90 ms, Soft and Far tried. Phase 3 closed.
+
 ### Scripted (Claude, 2026-12-15)
 - CPU: Sleight at rest 0%; during a 60-notch spin (25 ms apart) about 1%, back to 0% after. 14 MB memory, no growth.
 - Double scrolling: a listen-only tap at the end of the session chain (it sees only what gets past Sleight) counted 0 raw notches and 120 smooth events for a 60-notch spin: the notches are swallowed, only the glide goes through.
