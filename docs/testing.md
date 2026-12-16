@@ -608,22 +608,25 @@ Rebuild and run Sleight from Xcode first. If the build's signature changed, macO
 Rebuild and run Sleight from Xcode first.
 
 ### Menu bar icon
-- [ ] The menu bar shows the new mouse with its line through it, crisp, in a light and a dark menu bar (and over a coloured wallpaper with a translucent menu bar).
-- [ ] Start CS2 from its launcher: the icon turns filled (seam and wheel cut out). Quit the game: back to the outline.
-- [ ] Click it: the menu opens as before, the icon highlights like any other.
+- [x] The menu bar shows the new mouse with its line through it, crisp, in a light and a dark menu bar (and over a coloured wallpaper with a translucent menu bar).
+- [x] Start CS2 from its launcher: the icon turns filled (seam and wheel cut out). Quit the game: back to the outline.
+- [x] Click it: the menu opens as before, the icon highlights like any other.
 
 ### About window
-- [ ] The menu has "About Sleight" just above "Quit Sleight". Choosing it opens the window in front.
-- [ ] Choosing it again while it's open (even behind another app) brings the same window forward; there's never a second one.
-- [ ] It can be dragged by its background, can't be resized, and ⌘W closes it.
-- [ ] Light mode: white, black name. Switch macOS to dark while it's open: it turns black at once, the stamp a lighter red. The eye and the line stay red in both.
-- [ ] The stamp says TOOL 01 and the version (V0.1.0).
-- [ ] "Source code" opens github.com/eyeofgrimm/sleight in your browser.
-- [ ] "Licence" opens the GPL-3.0 text in your text app.
-- [ ] No hover effects on anything.
+- [x] The menu has "About Sleight" just above "Quit Sleight". Choosing it opens the window in front.
+- [x] Choosing it again while it's open (even behind another app) brings the same window forward; there's never a second one.
+- [x] It can be dragged by its background, can't be resized, and ⌘W closes it.
+- [x] Light mode: white, black name. Switch macOS to dark while it's open: it turns black at once, the stamp a lighter red. The eye and the line stay red in both.
+- [x] The stamp says TOOL 01 and the version (V0.1.0).
+- [x] "Source code" opens github.com/eyeofgrimm/sleight in your browser.
+- [x] "Licence" opens the GPL-3.0 text in your text app.
+- [x] No hover effects on anything.
 
 ### App icon
-- [ ] Finder (the app in DerivedData or wherever you keep it), Get Info, the Login Items list in System Settings, and a launcher notification all show the new icon, not the generic one. (Finder may cache the old one: if so, `killall Finder` or wait.)
+- [x] Finder (the app in DerivedData or wherever you keep it), Get Info, the Login Items list in System Settings, and a launcher notification all show the new icon, not the generic one. (Finder may cache the old one: if so, `killall Finder` or wait.)
+
+### Run (Grimm, 2026-12-16)
+- Marked passed by Grimm, on the rebuilt app (8496f0f). Claude checked after the rebuild: scroll tap enabled, the new glyph in the real menu bar, the CS2 launcher untouched.
 
 ### Rendered (Claude, 2026-12-16)
 - About window rendered from the real view, light and dark: rule edge to edge, tokens for black floors in dark (ink-muted #a8a59d, red-light stamp). Menu bar glyph rendered as a template on light and dark bars, normal and filled. The built app's icon as macOS draws it at 128/64/32/16: macOS adds its own edge lighting, no grey frame. 180 unit tests pass (1 new: the bundled licence matches LICENSE).

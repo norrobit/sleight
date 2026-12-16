@@ -1009,3 +1009,7 @@ Mockups (scratch, light and dark): About A (Hearsay's layout, always white), B (
 - **Behaviour (Grimm: "good"):** "About Sleight" in the menu's last group, just above Quit Sleight; opens in front; drag by the background; ⌘W closes; choosing it again brings the same window forward; not resizable; no hover effects, no motion (Reduce Motion changes nothing).
 - **4B-2 · App icon A, the mouse:** black squircle, white mouse, the red axis as its seam top to bottom, the wheel a red block on the axis. Drawn by a script in the repo, like Hearsay's.
 - **4B-3 · Menu bar B:** the icon's mouse with its axis, as a template glyph; filled (seam and wheel cut out) while a launcher-started game has Game Mode on (HH2). Replaces the SF Symbol placeholder.
+
+### 2026-12-16 · 4b closed (Grimm)
+- The checklist (docs/testing.md, Phase 4b) marked passed by Grimm on the rebuilt app (8496f0f). 4c (release build and docs) next.
+
