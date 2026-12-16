@@ -531,3 +531,41 @@ In Safari, Chrome, Finder, Xcode, Preview and Ableton: slow notches; fast spin; 
 - After removing Restore Defaults: 173 tests pass; re-rendered light and dark, the group now ends with the preview's caption.
 - 173 unit tests pass (8 new: 10 marks per slider in order, Standard = the defaults, each preset found from its values, other values are Custom, nearest mark for hand edits, every mark inside the guard rails).
 - The real Settings view rendered with scratch config files, light and dark: Standard, Custom (220 px / 140 ms), smoothing off. Matches the agreed layout.
+
+---
+
+## Phase 3d — Full pass, daily use
+
+PLAN's "done when": smooth scrolling feels at least as good as Mos/LinearMouse in daily use, with no stuck momentum or double scrolling. Use Sleight as your normal setup for a few days with smoothing on; tick what holds, note what doesn't (app, what you did, what happened).
+
+### 1. The apps PLAN names (they handle scroll phases differently)
+- [ ] Safari: long pages, a page with its own scrolling panels, edge stretch.
+- [ ] A Chromium browser (Chrome, Brave, Edge or an Electron app such as VS Code / Discord).
+- [ ] Finder: list and icon views, a long folder.
+- [ ] Xcode: a long source file, the navigator.
+- [ ] A PDF viewer (Preview): continuous scroll through a long PDF.
+- [ ] Ableton: arrangement and browser. Note anything odd: Ableton may read wheel input its own way.
+
+### 2. What must never happen
+- [ ] **No stuck momentum:** a page never keeps drifting after the glide should have ended, including when you move the pointer to another window or app mid-glide.
+- [ ] **No double scrolling:** one notch never moves twice as far as expected, or jumps then glides.
+- [ ] The trackpad (if you use one) is untouched: its own scrolling and momentum feel as before.
+
+### 3. Everyday situations
+- [ ] Turning back mid-glide stops and reverses at once.
+- [ ] Fast spins go far; slow notches stay predictable.
+- [ ] Shift+wheel scrolls sideways; ⌘+wheel zooms where the app zooms.
+- [ ] A second display (if any): glides are smooth on each screen, including after plugging or unplugging one.
+- [ ] After sleep/wake, smoothing still works.
+- [ ] A profile with Smooth scrolling Off: notched in that app, smooth again when you leave it.
+- [ ] Games through Game Mode launchers: check whether you want smoothing in them; if not, a profile switches it off.
+
+### 4. The comparison
+- [ ] Next to Mos or LinearMouse (if you have one installed: quit Sleight first, never run both): Sleight feels at least as good. If not, which part: distance, speed, the tail, fast spins.
+
+### Scripted (Claude, 2026-12-15)
+- CPU: Sleight at rest 0%; during a 60-notch spin (25 ms apart) about 1%, back to 0% after. 14 MB memory, no growth.
+- Double scrolling: a listen-only tap at the end of the session chain (it sees only what gets past Sleight) counted 0 raw notches and 120 smooth events for a 60-notch spin: the notches are swallowed, only the glide goes through.
+- Stuck momentum: the same spin ended with scroll ended, one momentum begin, 11 continue and one momentum end. Every glide closes.
+- Note for the tuning: that 60-notch fast spin travelled 25,020 px (the fast-spin boost reached about ×3.5 over 7,200 px unboosted). Grimm said in 3b that fast spins felt like normal spins; this is the place to judge it.
+- 2026-12-16 retune (decisions.md): fast spins now use macOS's acceleration at 75 % (fake notches carry no acceleration, so the fast-spin figure above no longer applies; covered by unit tests); soft start measured through the app, 3 notches → exactly 180 px, labels closed.

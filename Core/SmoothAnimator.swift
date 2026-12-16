@@ -43,18 +43,18 @@ final class SmoothAnimator: NSObject, NotchSink, @unchecked Sendable {
     func take(_ event: CGEvent, reverse: Bool, settings: SmoothSettings) -> Bool {
         guard !links.isEmpty else { return false }   // no display link yet: pass it through
         let notches = Self.notches(
-            vertical: Self.direction(of: AxisDelta(reading: event, axis: .vertical)),
-            horizontal: Self.direction(of: AxisDelta(reading: event, axis: .horizontal)),
+            vertical: Self.notches(in: AxisDelta(reading: event, axis: .vertical)),
+            horizontal: Self.notches(in: AxisDelta(reading: event, axis: .horizontal)),
             shift: event.flags.contains(.maskShift))
         guard notches.vertical != 0 || notches.horizontal != 0 else { return false }
 
         let now = CACurrentMediaTime()
         let sign: Double = reverse ? -1 : 1
         if notches.vertical != 0 {
-            engine.notch(vertical: true, direction: sign * notches.vertical, at: now, settings: settings)
+            engine.notch(vertical: true, notches: sign * notches.vertical, at: now, settings: settings)
         }
         if notches.horizontal != 0 {
-            engine.notch(vertical: false, direction: sign * notches.horizontal, at: now, settings: settings)
+            engine.notch(vertical: false, notches: sign * notches.horizontal, at: now, settings: settings)
         }
         flags = event.flags
         if playing == nil { start(at: event.location) }
@@ -72,12 +72,29 @@ final class SmoothAnimator: NSObject, NotchSink, @unchecked Sendable {
         return (vertical, horizontal)
     }
 
-    /// A notch's direction: only the sign counts (3A-a), so macOS's own wheel acceleration
-    /// doesn't change the distance. Fixed-point is the finest field; line is the fallback.
-    static func direction(of delta: AxisDelta) -> Double {
+    /// How many notches a wheel event is worth, signed: macOS's own wheel acceleration (3C-d,
+    /// Grimm 2026-12-16), with a slow notch counted as exactly one, so the step stays a distance.
+    ///
+    /// Measured on Grimm's wheel (docs/decisions.md, 3d): a slow notch arrives as fixed-point 0.1;
+    /// in a fast spin the first notches are 1.2, 2.3, 7.4, then about 11–15. Fixed-point is the
+    /// finest field (line is the same, rounded), so that's the multiplier, never below one notch.
+    /// Toned down by a fixed share: macOS's full curve went a little too far (3C-e, Grimm
+    /// 2026-12-16). Capped, so a strange value from some device can't fling the page.
+    static func notches(in delta: AxisDelta) -> Double {
         let value = delta.fixed != 0 ? delta.fixed : Double(delta.line)
-        return value > 0 ? 1 : value < 0 ? -1 : 0
+        guard value != 0 else { return 0 }
+        let macOS = max(abs(value), 1)
+        let worth = min(1 + (macOS - 1) * fastSpinShare, maxNotchesPerEvent)
+        return value > 0 ? worth : -worth
     }
+
+    /// How much of macOS's extra on a fast notch Sleight keeps: 1 = macOS's full curve.
+    /// A fixed value, not a setting (3C-e). A slow notch is one step whatever this is.
+    static let fastSpinShare = 0.75
+
+    /// Grimm's fastest spin reached about 15; this leaves room for a faster System Settings scroll
+    /// speed while still catching nonsense.
+    static let maxNotchesPerEvent = 40.0
 
     /// Plays the glide on the display the pointer is on, so the events come at that screen's rate.
     private func start(at location: CGPoint) {

@@ -13,14 +13,14 @@ enum SmoothScale {
     static let durationsMs: [Double] = [500, 420, 350, 300, 250, 200, 170, 140, 115, 90]
 
     enum Preset: String, CaseIterable, Sendable {
-        case soft, standard, quick
+        case soft, standard, far
 
         /// Slider positions (step, speed), 0…9.
         var positions: (step: Int, speed: Int) {
             switch self {
-            case .soft: (3, 2)
-            case .standard: (4, 5)
-            case .quick: (6, 8)
+            case .soft: (2, 5)       // 80 px, 200 ms: floatier, a little further
+            case .standard: (1, 9)   // 60 px, 90 ms: Grimm's tuned settings (2026-12-16)
+            case .far: (4, 9)         // 120 px, 90 ms: Standard's snap, twice the distance
             }
         }
 

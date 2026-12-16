@@ -10,8 +10,8 @@ private struct Run {
     let settings = SmoothSettings(step: 120, duration: 0.2)
     static let frame = 1.0 / 60
 
-    mutating func notch(_ direction: Double, vertical: Bool = true) {
-        smoother.notch(vertical: vertical, direction: direction, at: time, settings: settings)
+    mutating func notch(_ notches: Double, vertical: Bool = true) {
+        smoother.notch(vertical: vertical, notches: notches, at: time, settings: settings)
     }
 
     /// Runs `count` frames (or until idle, when nil; at most 10 s).
@@ -47,7 +47,7 @@ struct SmootherDistanceTests {
         var run = Run()
         for _ in 0..<5 {
             run.notch(-1)
-            run.frames(6)   // 100 ms between notches: too slow for the fast-spin boost
+            run.frames(6)
         }
         run.frames()
         #expect(run.verticalTotal == -600)
@@ -60,10 +60,33 @@ struct SmootherDistanceTests {
         // 98 % by 200 ms, the last half pixel a little later: well under half a second.
         let seconds = Double(run.outputs.count) * Run.frame
         #expect(seconds < 0.45)
-        // Eases out: the first frame moves more than the last moving frame.
+        // Eases out: the fastest frame moves more than the last moving frame.
         let moving = run.outputs.map(\.vertical).filter { $0 != 0 }
-        #expect(moving.first! > moving.last!)
+        #expect(moving.max()! > moving.last!)
     }
+
+    @Test func softStartBuildsUpInsteadOfJumping() {
+        var run = Run()
+        run.notch(1)
+        run.frames()
+        let moving = run.outputs.map(\.vertical).filter { $0 != 0 }
+        #expect(moving[0] < moving[1])          // speeds up over the first frames
+        #expect(moving[0] < 120 / 5)            // 3b's ease-out moved 28 % (34 px) in frame one
+        #expect(moving.allSatisfy { $0 > 0 })   // never goes backwards
+    }
+
+    @Test func notchesInARowDoNotRestartFromRest() {
+        var run = Run()
+        run.notch(1)
+        run.frames(3)
+        let lastBefore = run.outputs.last!.vertical
+        run.notch(1)
+        run.frames(1)
+        #expect(run.outputs.last!.vertical >= lastBefore)   // carries its speed into the next notch
+        run.frames()
+        #expect(run.verticalTotal == 240)
+    }
+
 
     @Test func turningBackCancelsWhatIsLeft() {
         var run = Run()
@@ -95,55 +118,40 @@ struct SmootherDistanceTests {
 
     @Test func stepAndDurationComeFromTheLatestNotch() {
         var run = Run()
-        run.smoother.notch(vertical: true, direction: 1, at: run.time,
+        run.smoother.notch(vertical: true, notches: 1, at: run.time,
                            settings: SmoothSettings(step: 40, duration: 0.5))
         run.frames()
         #expect(run.verticalTotal == 40)
     }
 }
 
-@Suite("Smoother: fast spins (3C-b)")
-struct SmootherBoostTests {
-    @Test func fastNotchesScrollFurther() {
+@Suite("Smoother: fast spins (3C-d, macOS's curve)")
+struct SmootherFastSpinTests {
+    @Test func notchesWorthMoreScrollFurther() {
         var run = Run()
-        for _ in 0..<10 {
-            run.notch(1)
-            run.frames(1)   // 17 ms apart: a fast spin
-        }
+        run.notch(7.5)
         run.frames()
-        #expect(run.verticalTotal > 10 * 120)
+        #expect(run.verticalTotal == 900)   // 7.5 × 120
     }
 
-    @Test func boostIsCapped() {
+    @Test func aSpinAddsUpExactly() {
         var run = Run()
-        let notches = 200
-        for _ in 0..<notches {
-            run.notch(1)
+        for worth in [1.0, 2.25, 7.4, 11.0, 13.0] {   // a measured spin's shape
+            run.notch(-worth)
             run.frames(1)
         }
         run.frames()
-        #expect(run.verticalTotal <= notches * 120 * 4)
-        #expect(run.verticalTotal > notches * 120 * 3)   // a long spin reaches the cap
+        #expect(run.verticalTotal == -4158)   // 34.65 × 120, rounded
     }
 
-    @Test func aPauseEndsTheBoost() {
+    @Test func turningBackMidSpinStillCancels() {
         var run = Run()
-        for _ in 0..<10 { run.notch(1); run.frames(1) }
-        run.frames()
-        let afterSpin = run.verticalTotal
-        run.wait(0.5)
-        run.notch(1)
-        run.frames()
-        #expect(run.verticalTotal - afterSpin == 120)
-    }
-
-    @Test func turningBackEndsTheBoost() {
-        var run = Run()
-        for _ in 0..<10 { run.notch(1); run.frames(1) }
-        let beforeTurn = run.verticalTotal
+        run.notch(13)
+        run.frames(2)
+        let before = run.verticalTotal
         run.notch(-1)
         run.frames()
-        #expect(run.verticalTotal - beforeTurn == -120)
+        #expect(run.verticalTotal == before - 120)
     }
 }
 
@@ -280,12 +288,34 @@ struct SmoothRoutingTests {
         #expect(ScrollEventFactory.deltas(event, .vertical) == before.negated())
     }
 
-    @Test func notchDirectionIsTheSignOnly() {
-        #expect(SmoothAnimator.direction(of: .oneNotch) == 1)
-        #expect(SmoothAnimator.direction(of: .fastSpin) == 1)   // macOS's ×9 still counts as one notch
-        #expect(SmoothAnimator.direction(of: AxisDelta.fastSpin.negated()) == -1)
-        #expect(SmoothAnimator.direction(of: .zero) == 0)
-        #expect(SmoothAnimator.direction(of: AxisDelta(line: -1, point: 0, fixed: 0)) == -1)
+    @Test func aSlowNotchIsExactlyOne() {
+        #expect(SmoothAnimator.notches(in: .oneNotch) == 1)                  // fixed 0.1
+        #expect(SmoothAnimator.notches(in: AxisDelta.oneNotch.negated()) == -1)
+        #expect(SmoothAnimator.notches(in: .zero) == 0)
+        #expect(SmoothAnimator.notches(in: AxisDelta(line: -1, point: 0, fixed: 0)) == -1)   // line fallback
+    }
+
+    @Test func aFastNotchKeepsPartOfMacOSsExtra() {
+        let share = SmoothAnimator.fastSpinShare
+        // macOS says 9.4 notches: Sleight keeps one, plus its share of the other 8.4.
+        #expect(abs(SmoothAnimator.notches(in: .fastSpin) - (1 + 8.4 * share)) < 1e-9)
+        #expect(abs(SmoothAnimator.notches(in: AxisDelta.fastSpin.negated()) + (1 + 8.4 * share)) < 1e-9)
+        // Grimm's wheel, start of a spin: 1.195 (docs/decisions.md, 3d).
+        #expect(abs(SmoothAnimator.notches(in: AxisDelta(line: 1, point: 12, fixed: 1.195)) - (1 + 0.195 * share)) < 1e-9)
+    }
+
+    @Test func fasterStillMeansFurther() {
+        let worth = [1.195, 2.26, 7.4, 11.0, 14.7].map {
+            SmoothAnimator.notches(in: AxisDelta(line: Int64($0.rounded()), point: Int64($0 * 10), fixed: $0))
+        }
+        #expect(worth == worth.sorted())
+        #expect(worth.allSatisfy { $0 > 1 })
+    }
+
+    @Test func aStrangeValueIsCapped() {
+        let huge = AxisDelta(line: 900, point: 9000, fixed: 900)
+        #expect(SmoothAnimator.notches(in: huge) == SmoothAnimator.maxNotchesPerEvent)
+        #expect(SmoothAnimator.notches(in: huge.negated()) == -SmoothAnimator.maxNotchesPerEvent)
     }
 }
 

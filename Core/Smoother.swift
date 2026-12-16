@@ -7,7 +7,8 @@ struct SmoothSettings: Equatable, Sendable {
     /// How long one notch's glide takes to (nearly) finish, in seconds (the "speed").
     var duration: Double
 
-    static let standard = SmoothSettings(step: 120, duration: 0.2)
+    /// The Standard preset and the defaults: Grimm's own tuned settings (2026-12-16).
+    static let standard = SmoothSettings(step: 60, duration: 0.09)
 }
 
 /// The smooth-scrolling engine: notches in, pixels and phase labels out, one display frame at a time.
@@ -16,11 +17,12 @@ struct SmoothSettings: Equatable, Sendable {
 /// posts what comes out, so every rule here is unit-tested.
 ///
 /// The model (decided 2026-12-15, docs/decisions.md 3A–3C, 3a):
-/// - Each notch adds one step to what's left to scroll on its axis. macOS's own wheel acceleration
-///   is ignored (only the notch's direction counts), so a slow notch is always exactly one step.
-/// - Each frame scrolls a share of what's left, so the glide eases out and finishes in about
-///   `duration` (exponential ease, `duration` = 4 time constants ≈ 98 % done).
-/// - Notches that come quickly count for a little more (fast-spin boost, 3C-b), capped.
+/// - Each notch adds one step to what's left to scroll on its axis, times how many notches macOS
+///   says it's worth: a slow notch is exactly one step; on a fast spin macOS's own wheel
+///   acceleration makes it worth more (3C-d, 2026-12-16; SmoothAnimator reads that number).
+/// - The glide finishes about `duration` after the last notch, with a soft start (3G-b): the
+///   scroll speeds up over the first frames and eases out, and notches in a row flow into each
+///   other. (3b's ease-out, whose first frame moved most, felt steppy.)
 /// - A notch against the glide's direction cancels what's left first: no tug of war.
 /// - Labels (3a): while notches keep coming it's a gesture (scroll phase began, changed…); once
 ///   they stop, the gesture ends and the rest is momentum (begin, continue…, end), like a trackpad
@@ -41,12 +43,6 @@ struct Smoother {
 
     /// Fixed tuning, not user settings. Tuned by feel in 3b.
     struct Tuning {
-        /// A notch within this long of the previous one counts as part of a fast spin.
-        var fastGap: Double = 0.06
-        /// Each further fast notch in a row adds this much to the multiplier…
-        var boostPerNotch: Double = 0.15
-        /// …up to this. A slow notch is always × 1.
-        var maxBoost: Double = 4
         /// The gesture ends this long after the last notch; the rest of the glide is momentum.
         var gestureWindow: Double = 0.06
         /// Below this much left on every axis, the glide is finished.
@@ -58,16 +54,21 @@ struct Smoother {
     private struct Axis {
         var remaining = 0.0   // pixels still to scroll (signed)
         var carry = 0.0       // fraction of a pixel not yet posted
-        // Fast-spin bookkeeping, per axis so a notch on the other axis doesn't count.
-        var lastNotch = -Double.infinity
-        var lastDirection = 0.0
-        var fastRun = 0
+        var velocity = 0.0    // pixels per second toward the target
 
-        /// Takes this frame's share and returns the whole pixels to post now.
-        mutating func take(_ fraction: Double) -> Int32 {
-            let share = remaining * fraction
-            remaining -= share
-            return wholePixels(share)
+        /// Soft start (3G-b, Grimm 2026-12-16): a critically damped spring pulls the scroll toward
+        /// its target. From rest it speeds up over the first frames instead of jumping, and a new
+        /// notch moves the target while the speed carries on, so notches in a row flow together.
+        /// Solved exactly for the frame's `dt`, so an uneven frame can't make it wobble. Never
+        /// overshoots: the speed stays below `omega × remaining`, and adding a notch keeps it so.
+        mutating func spring(dt: Double, omega: Double) -> Int32 {
+            let decay = exp(-omega * dt)
+            let r0 = remaining, v0 = velocity
+            var r = (r0 + (omega * r0 - v0) * dt) * decay
+            velocity = (v0 - omega * dt * (v0 - omega * r0)) * decay
+            if r0 != 0, (r > 0) != (r0 > 0) { r = 0; velocity = 0 }   // guard: never past the target
+            remaining = r
+            return wholePixels(r0 - r)
         }
 
         /// Everything left, at once (the glide's last event).
@@ -80,7 +81,7 @@ struct Smoother {
             return whole + Int32(rounded)
         }
 
-        mutating func clear() { remaining = 0; carry = 0 }
+        mutating func clear() { remaining = 0; carry = 0; velocity = 0 }
 
         private mutating func wholePixels(_ amount: Double) -> Int32 {
             let total = amount + carry
@@ -101,26 +102,17 @@ struct Smoother {
     /// Nothing left to scroll and no gesture open: the display link can sleep.
     var isIdle: Bool { stage == .idle && vertical.remaining == 0 && horizontal.remaining == 0 }
 
-    /// A wheel notch. `direction` is +1 or −1 (already reversed if reverse is on);
-    /// `time` in seconds on any steady clock.
-    mutating func notch(vertical isVertical: Bool, direction: Double, at time: Double, settings: SmoothSettings) {
+    /// A wheel event: `notches` is signed (already reversed if reverse is on), 1 for a slow notch,
+    /// more on a fast spin (macOS's acceleration). `time` in seconds on any steady clock.
+    mutating func notch(vertical isVertical: Bool, notches: Double, at time: Double, settings: SmoothSettings) {
         self.settings = settings
-
         lastNotch = time
         let step = settings.step
-        let fast = tuning
         modify(isVertical) { axis in
-            // Fast-spin boost: count notches that come quickly one after another, the same way.
-            let turnedBack = axis.lastDirection != 0 && (axis.lastDirection > 0) != (direction > 0)
-            axis.fastRun = !turnedBack && time - axis.lastNotch < fast.fastGap ? axis.fastRun + 1 : 0
-            axis.lastNotch = time
-            axis.lastDirection = direction
-            let boost = min(1 + Double(axis.fastRun) * fast.boostPerNotch, fast.maxBoost)
-
-            if axis.remaining != 0, (axis.remaining > 0) != (direction > 0) {
+            if axis.remaining != 0, (axis.remaining > 0) != (notches > 0) {
                 axis.clear()   // turning back: drop what's left of the old direction
             }
-            axis.remaining += direction * step * boost
+            axis.remaining += notches * step
         }
     }
 
@@ -130,10 +122,10 @@ struct Smoother {
         guard !isIdle else { return }
 
         let notchesComing = time - lastNotch < tuning.gestureWindow
-        let tau = max(settings.duration / 4, 0.001)
-        let fraction = 1 - exp(-dt / tau)
-
-        var out = Output(vertical: vertical.take(fraction), horizontal: horizontal.take(fraction))
+        // 98 % of a notch from rest by `duration`: (1 + ωt)·e^(−ωt) = 0.02 at ωt ≈ 5.8.
+        let omega = 5.8 / max(settings.duration, 0.001)
+        var out = Output(vertical: vertical.spring(dt: dt, omega: omega),
+                         horizontal: horizontal.spring(dt: dt, omega: omega))
         let finishing = abs(vertical.remaining) < tuning.finishBelow && abs(horizontal.remaining) < tuning.finishBelow
         if finishing {
             out.vertical += vertical.takeRest()

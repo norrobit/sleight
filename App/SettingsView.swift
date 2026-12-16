@@ -173,7 +173,7 @@ private extension SmoothScale.Preset {
         switch self {
         case .soft: "Soft"
         case .standard: "Standard"
-        case .quick: "Quick"
+        case .far: "Far"
         }
     }
 }

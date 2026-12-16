@@ -2,9 +2,8 @@
 
 Where the work stopped, so a new session can pick it up. Replace this file's contents at the end of each session.
 
-## State (15 Dec 2026, night)
-- **Phase 3 in progress.** 3a closed (scroll then momentum phases); 3b closed (the Smoother, after a shift+scroll fix); **3c closed**: Settings' smooth-scrolling group, presets above two plain sliders and a live preview; no Restore Defaults (Standard is the defaults). The placeholder values and names were accepted as they are. 173 unit tests.
-- Everything is committed and pushed.
+## State (16 Dec 2026)
+- **Phase 3 in progress, 3d (daily use) under way.** 3a–3c closed. 3d tuning with Grimm (docs/decisions.md, 2026-12-16): fast spins follow macOS's wheel acceleration at 75 % (3C-d, 3C-e), a soft start replaces the steppy ease-out (3G), Standard = Grimm's settings (60 px, 90 ms), presets Soft / Standard / Far. 177 unit tests. Committed and pushed.
 
 ## Next
-1. 3d: the full Phase 3 test pass (PLAN "done when": as good as Mos/LinearMouse in daily use, no stuck momentum or double scrolling). Retune values in `Config/SmoothScale.swift` if daily use says so.
+1. Grimm keeps using it daily; the rest of the 3d checklist (docs/testing.md, Phase 3d) closes Phase 3. Soft and Far values are still to be felt.

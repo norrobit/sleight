@@ -931,3 +931,45 @@ Mockups (scratch harness, light and dark): 3D-a plain sliders, 3D-b sliders with
 ### 2026-12-15 · 3c pass (Grimm)
 - **No Restore Defaults button** (Grimm): the Standard preset already is the defaults, so a second way back is redundant. Removed; supersedes "Restore Defaults = Standard" in the agreed behaviour.
 - **The rest of the 3c build is accepted as it is** ("the rest is fine"), so the "made during the build" list stands: the slider tables, the presets Soft / Standard / Quick and their values, Custom doing nothing when picked by hand, a hand edit showing at the nearest mark. The values can still be retuned after daily use (3d).
+
+---
+
+## 2026-12-16 · Phase 3d · Fast spins use macOS's curve (Grimm)
+
+Grimm's first days on his own settings (step 60 px, speed 90 ms): "feels great apart from much too little fast spin boost", and a little too steppy (separate entry when decided).
+
+**Why the 3C-b boost was weak:** it grew by ×0.15 per quick notch, so a hard flick (about 5 notches) reached only ×1.6 before it was over; the ×4 cap needed 20 quick notches in a row.
+
+**Options given:** A stronger numbers for the same boost (a flick still starts slow); B Sleight's own speed curve (boost from how fast notches arrive now); C macOS's own wheel acceleration for fast notches, a slow notch still exactly one step (recommended).
+
+- **3C-d · C, macOS's curve (Grimm).** Supersedes 3C-b, and partly 3A-a: a slow notch is still exactly one step, but a fast one is worth as many notches as macOS says. The boost is no longer Sleight's own, so there's nothing internal to tune, and it follows the System Settings scrolling speed. Why: it's the curve Grimm's hands already know, and it responds to a flick at once.
+
+**Measured on Grimm's wheel** (Keychron M6 8K, scratch logger before Sleight's tap, 253 events; rule 8):
+- Slow notch: `line 1, point 1, fixed 0.100`, always.
+- Fast notches come 14–24 ms apart; flicks 300–500 ms apart. Within a spin fixed-point climbs 1.2 → 2.3 → 7.4 → 11 → 12–15 (line = the same, rounded; point ≈ fixed × 10, except the slow notch's point 1).
+- So the multiplier is the fixed-point value, never below 1 (the slow notch's 0.1 counts as one), capped at 40 (Grimm's peak ≈ 14.7) so a strange device value can't fling the page. A long spin on Grimm's step 60: about 35–110 notches' worth instead of 12 × ~1.6.
+- Not checked: other mice, or a higher System Settings scrolling speed (the slow notch should stay below 1 and count as one; if a device's slow notch reads above 1, a slow notch would scroll further than the step).
+
+**Built:** `SmoothAnimator.notches(in:)` reads the value, `Smoother.notch(vertical:notches:…)` adds `notches × step`; the old boost and its tuning are gone. 174 unit tests.
+
+## 2026-12-16 · Phase 3d · Steppy glides: soft start on trial (Grimm)
+
+**Cause:** each notch's glide began with its biggest move (exponential ease-out), so every notch started with a jump; at Grimm's 90 ms, 52 % of a notch landed in the first 60 Hz frame (28 % at Standard's 200 ms).
+
+**Options given:** A move Speed slower (no code; the jump stays, smaller); B a soft start (recommended); C drop the fastest Speed marks.
+
+- **3G · Grimm: "A works, but we can try B as a test."** B is built and on in Grimm's build: a critically damped spring per axis, solved exactly per frame, ω = 5.8 / duration so a notch from rest is 98 % done by `duration`. A notch from rest now moves 29 % in its first frame at 90 ms (9 % at 200 ms), and a new notch keeps the current speed instead of restarting. The 3b ease-out stays behind `Smoother.Tuning.softStart` until Grimm decides which stays. Measured through the running app: 3 notches of 60 px → frames 3, 7, 12, 16, 19, 21, 21 px… then the tail, exactly 180 px, every label closed. 177 unit tests.
+- **3G-b decided (Grimm, after trying it): "feels great with the soft start."** It stays; the 3b ease-out and the trial switch are removed.
+
+## 2026-12-16 · Phase 3d · Fast spins toned down (Grimm)
+With macOS's full curve (3C-d): "much better but a little bit too much now. Should we make it into an adjustable setting?"
+
+**Options given:** A a fixed tone-down, no setting (recommended: "a little too much" is one amount that's off, not a matter of taste, and each slider makes the window harder to read); B macOS's own Mouse scrolling speed as the knob (unverified); C a third slider, Fast spins (reverses 3C-c).
+
+- **3C-e · A (Grimm: "let's try A").** Sleight keeps one notch plus 60 % of macOS's extra: `1 + (macOS − 1) × 0.6`. A slow notch is still exactly one step; faster still always means further. Grimm's measured spin, 1.2 / 2.3 / 7.4 / 11 / 14.7, becomes 1.1 / 1.8 / 4.8 / 7.0 / 9.2. `SmoothAnimator.fastSpinShare`, tuned by feel. 177 unit tests.
+- **Tuned (Grimm): 75 %** ("60 % … 75 % might be the sweet spot"). The measured spin becomes 1.1 / 2.0 / 5.8 / 8.5 / 11.8.
+
+## 2026-12-16 · Phase 3d · Standard = Grimm's tuned settings (Grimm)
+- **"Make how things are set now the Standard preset."** Standard and the defaults are now step 60 px (Step mark 2 of 10), speed 90 ms (Speed's fastest mark), with the soft start and fast spins at 75 %. One place sets both: `SmoothSettings.standard`; `SmoothScale.Preset.standard` points at the same marks (a test keeps them equal).
+- **Open:** Soft (100 px, 350 ms) and Quick (180 px, 115 ms) were placed around the old Standard (120 px, 200 ms). Quick is now slower than Standard and has a bigger step, so the three no longer read as an order.
+- **Re-spaced (Grimm: A).** Soft = 80 px, 200 ms (floatier, a little further); Quick renamed **Far** (first Long; renamed by Grimm, it clashed with the Step slider's "Long" label) = 120 px, 90 ms (Standard's snap, twice the distance). Values still placeholders until felt. Rendered light and dark.
