@@ -23,7 +23,21 @@ final class ProfilesWindowController {
     func show() {
         let window = self.window ?? makeWindow()
         self.window = window
+        let opening = !window.isVisible
         WindowPresenter.bringToFront(window)
+        if opening { clearFocus(in: window) }
+    }
+
+    /// Nothing focused when the window opens (decision 4A-4). Left alone, AppKit puts the focus
+    /// in the first text field, the profile's name, with its text selected, so a stray key
+    /// renamed the profile. Done after the window is in front (WindowPresenter waits one turn
+    /// too), and once more a moment later, because SwiftUI can move the focus in on its first
+    /// layout pass.
+    private func clearFocus(in window: NSWindow) {
+        DispatchQueue.main.async {
+            window.makeFirstResponder(nil)
+            DispatchQueue.main.async { window.makeFirstResponder(nil) }
+        }
     }
 
     /// Opens the window with this profile selected.
@@ -40,11 +54,18 @@ final class ProfilesWindowController {
         // Full-size content: the sidebar runs up under the title bar, as in System Settings.
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         window.isReleasedWhenClosed = false   // reopened from the menu, so keep it
-        window.setContentSize(NSSize(width: 760, height: 720))
         window.contentMinSize = NSSize(width: 640, height: 420)
+        window.setContentSize(NSSize(width: 760, height: Self.firstHeight(minimum: window.contentMinSize.height)))
         window.center()
         window.setFrameAutosaveName("Profiles")   // reopens where the user left it
         return window
+    }
+
+    /// 820 pt where the screen has room, so a game's four Game Mode steps fit without scrolling
+    /// (decision 4A-6); less on a small screen. Only the first open: after that the saved frame wins.
+    private static func firstHeight(minimum: CGFloat) -> CGFloat {
+        let room = (NSScreen.main?.visibleFrame.height ?? 820) - 80   // title bar and some margin
+        return max(minimum, min(820, room))
     }
 }
 

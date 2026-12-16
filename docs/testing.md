@@ -572,3 +572,58 @@ PLAN's "done when": smooth scrolling feels at least as good as Mos/LinearMouse i
 - Stuck momentum: the same spin ended with scroll ended, one momentum begin, 11 continue and one momentum end. Every glide closes.
 - Note for the tuning: that 60-notch fast spin travelled 25,020 px (the fast-spin boost reached about ×3.5 over 7,200 px unboosted). Grimm said in 3b that fast spins felt like normal spins; this is the place to judge it.
 - 2026-12-16 retune (decisions.md): fast spins now use macOS's acceleration at 75 % (fake notches carry no acceleration, so the fast-spin figure above no longer applies; covered by unit tests); soft start measured through the app, 3 notches → exactly 180 px, labels closed.
+
+---
+
+## Phase 4a — Settings and Profiles polish (decisions 4A-1 … 4A-7)
+
+Rebuild and run Sleight from Xcode first. If the build's signature changed, macOS may ask for Accessibility again.
+
+### Settings
+- [x] The Step and Speed tracks start and end at the same place; the end words are the same light grey as before (4A-1).
+- [x] Launch at login and the permission line sit in one group with no "Permissions" header (4A-3). Turning Launch at login on and off still works; with the permission off, "Not granted" and Open System Settings show in that group.
+
+### Profiles
+- [x] Open Profiles from the menu: no text field is focused, and typing a letter changes nothing (4A-4). Close it, reopen: still nothing focused. Click into Name, rename, press Return: still saves.
+- [x] First open is about 820 pt tall where the screen has room (4A-6). Your Mac already has a saved size, so to see it: quit Sleight, run `defaults delete com.eyeofgrimm.sleight "NSWindow Frame Profiles"`, start Sleight. After you resize it, it reopens at your size.
+- [x] CS2 (launcher working, notifications allowed): one line, "Launcher ready: … (Game Mode)", green "Working. Checked …", Show in Finder (opens Finder on the launcher) (4A-5).
+- [x] Turn notifications off for Sleight in System Settings, come back to Sleight: the four steps show, step 1 grey. Turn them back on: one line again.
+- [x] A launcher that isn't working (e.g. after a CrossOver update, "Not checked"): the four steps show, step 4 grey.
+
+### Menu
+- [x] Start CS2 from its launcher: the menu shows "Game Mode On: ‹profile›" and no "Profile: ‹profile›" line under it (4A-7).
+- [x] Alt-tab to an app with a different profile while CS2 runs: "Profile: ‹that app›" shows under the Game Mode line.
+- [x] No game running, an app with a profile in front: "Profile: ‹name›" shows as before.
+
+### Run (Grimm, 2026-12-16)
+- Marked passed by Grimm ("we already tested all this"). Rebuilt and restarted afterwards (Claude): scroll tap enabled, Accessibility kept (Sleight Dev signature), the CS2 launcher remade by Sleight at start.
+
+### Rendered (Claude, 2026-12-16)
+- All seven checked in the scratch harness, light and dark: tracks aligned, words' colour unchanged, one group, no focus on open, 820 pt first open, one line when finished, four steps with notifications declined, no repeated name in the menu. 179 unit tests pass (2 new: finished setup, menu line).
+
+---
+
+## Phase 4b — About window, app icon, menu bar icon (decisions 4B-1 … 4B-3)
+
+Rebuild and run Sleight from Xcode first.
+
+### Menu bar icon
+- [ ] The menu bar shows the new mouse with its line through it, crisp, in a light and a dark menu bar (and over a coloured wallpaper with a translucent menu bar).
+- [ ] Start CS2 from its launcher: the icon turns filled (seam and wheel cut out). Quit the game: back to the outline.
+- [ ] Click it: the menu opens as before, the icon highlights like any other.
+
+### About window
+- [ ] The menu has "About Sleight" just above "Quit Sleight". Choosing it opens the window in front.
+- [ ] Choosing it again while it's open (even behind another app) brings the same window forward; there's never a second one.
+- [ ] It can be dragged by its background, can't be resized, and ⌘W closes it.
+- [ ] Light mode: white, black name. Switch macOS to dark while it's open: it turns black at once, the stamp a lighter red. The eye and the line stay red in both.
+- [ ] The stamp says TOOL 01 and the version (V0.1.0).
+- [ ] "Source code" opens github.com/eyeofgrimm/sleight in your browser.
+- [ ] "Licence" opens the GPL-3.0 text in your text app.
+- [ ] No hover effects on anything.
+
+### App icon
+- [ ] Finder (the app in DerivedData or wherever you keep it), Get Info, the Login Items list in System Settings, and a launcher notification all show the new icon, not the generic one. (Finder may cache the old one: if so, `killall Finder` or wait.)
+
+### Rendered (Claude, 2026-12-16)
+- About window rendered from the real view, light and dark: rule edge to edge, tokens for black floors in dark (ink-muted #a8a59d, red-light stamp). Menu bar glyph rendered as a template on light and dark bars, normal and filled. The built app's icon as macOS draws it at 128/64/32/16: macOS adds its own edge lighting, no grey frame. 180 unit tests pass (1 new: the bundled licence matches LICENSE).

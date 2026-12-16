@@ -11,3 +11,4 @@ How to show Grimm real views and option mockups without touching the app's code 
 - **Show light and dark.** Put several states side by side in one image.
 - **Check each PNG yourself before sending it.**
 - **App builds and tests** go to a scratch `-derivedDataPath`, not Xcode's default, so Grimm's own build isn't replaced.
+- **Never let the harness run launcher sync.** `LauncherSupervisor.profilesChanged` (and anything that calls `sync()`) runs the real `LauncherMaker`, which writes to `~/Applications/Sleight/`. A harness profile named differently from the real one reads as a rename, and the real launcher goes to the Trash (happened 16 Dec 2026). In the harness copy, make `LauncherSupervisor.sync()` return at once and `LauncherMaker.sync` a `fatalError`, and set `present`, `records`, `profiles` and `sessions` directly.

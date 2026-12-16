@@ -6,6 +6,7 @@ import SwiftUI
 /// (decision 3D-d, 2026-12-15).
 /// 2e adds pointer acceleration as a read-only line: macOS's value, set in System Settings or per
 /// profile, never by a Sleight-wide setting (Grimm, 2026-12-15).
+/// 4a: launch at login and the permission share one group with no header (decision 4A-3).
 /// Native grouped form, no custom styling: a clean Mac utility first.
 struct SettingsView: View {
     @Bindable var model: AppModel
@@ -36,9 +37,6 @@ struct SettingsView: View {
                     Text("Allow Sleight in System Settings.")
                         .foregroundStyle(.secondary)
                 }
-            }
-
-            Section("Permissions") {
                 LabeledContent(PermissionName.current.name) {
                     HStack {
                         Text(accessibilityStatus)
@@ -100,13 +98,19 @@ private struct SmoothScrollingSection: View {
                 }
                 .pickerStyle(.segmented)
 
-                TickedSlider(title: "Step", position: $model.smoothStepPosition, low: "Short", high: "Long")
-                TickedSlider(title: "Speed", position: $model.smoothSpeedPosition, low: "Slow", high: "Fast")
+                TickedSlider(title: "Step", position: $model.smoothStepPosition,
+                             low: "Short", high: "Long", allEndWords: Self.endWords)
+                TickedSlider(title: "Speed", position: $model.smoothSpeedPosition,
+                             low: "Slow", high: "Fast", allEndWords: Self.endWords)
 
                 SmoothPreview()
             }
         }
     }
+
+    /// Every slider's end words. Each end is as wide as the widest of them, so the two tracks
+    /// start and end at the same place (decision 4A-1).
+    private static let endWords = ["Short", "Long", "Slow", "Fast"]
 
     /// Picking a preset moves the sliders. "Custom" isn't a value of its own: it shows whenever
     /// the sliders aren't on a preset, so picking it by hand changes nothing.
@@ -123,6 +127,8 @@ private struct TickedSlider: View {
     @Binding var position: Int
     let low: String
     let high: String
+    /// The end words of every slider in the group, for the shared width (4A-1).
+    let allEndWords: [String]
 
     var body: some View {
         LabeledContent(title) {
@@ -130,11 +136,22 @@ private struct TickedSlider: View {
                    in: 0...9, step: 1) {
                 Text(title)
             } minimumValueLabel: {
-                Text(low).font(.caption).foregroundStyle(.secondary)
+                endWord(low, alignment: .trailing)
             } maximumValueLabel: {
-                Text(high).font(.caption).foregroundStyle(.secondary)
+                endWord(high, alignment: .leading)
             }
             .labelsHidden()
+        }
+    }
+
+    /// The word, in a box as wide as the widest end word: the hidden words give the box its
+    /// width, so it follows the font (and any later renaming) instead of a number in points.
+    private func endWord(_ word: String, alignment: Alignment) -> some View {
+        // Styled on the Text itself, as before 4a: styled on the stack, the Slider drew the
+        // words darker.
+        ZStack(alignment: alignment) {
+            ForEach(allEndWords, id: \.self) { Text($0).font(.caption).hidden() }
+            Text(word).font(.caption).foregroundStyle(.secondary)
         }
     }
 }

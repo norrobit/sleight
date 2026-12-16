@@ -95,6 +95,13 @@ enum LauncherText {
 
     enum MenuState: Equatable, Sendable { case on, notWorking, off }
 
+    /// Whether the menu shows "Profile: ‹name›". Not while a Game Mode line already names that
+    /// profile: the same name twice in a row says nothing new (decision 4A-7).
+    static func menuShowsProfileLine(profile: String?, gameModeProfiles: [String]) -> Bool {
+        guard let profile else { return false }
+        return !gameModeProfiles.contains(profile)
+    }
+
     static func menuTitle(_ state: MenuState, profile: String) -> String {
         switch state {
         case .on: "Game Mode On: \(profile)"

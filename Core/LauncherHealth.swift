@@ -46,6 +46,18 @@ enum LauncherHealth: Equatable, Sendable {
     }
 }
 
+/// Whether a game's Game Mode setup is finished, so the Profiles window can show it as one line
+/// instead of the four steps (decision 4A-5). Finished means all four steps are green: notifications
+/// allowed, launch details learned, launcher made, launcher working. Anything grey or red brings the
+/// steps back, including notifications the user said no to (step 1 stays grey).
+enum GameModeSetup {
+    static func isFinished(notificationsAllowed: Bool, learned: Bool, launcherMade: Bool,
+                           health: LauncherHealth) -> Bool {
+        guard notificationsAllowed, learned, launcherMade, case .working = health else { return false }
+        return true
+    }
+}
+
 /// Reads and writes `launchers.json`. Small and rarely written (once per game session), so it's
 /// read whole and written whole, atomically.
 struct LauncherRecordStore {

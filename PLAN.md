@@ -2,7 +2,7 @@
 
 Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
 
-Status: **Phase 3 closed (16 Dec 2026): smooth scrolling with presets and sliders, fast spins on macOS's curve, a soft start; Grimm's daily-use pass (docs/testing.md, 3d). Phase 4 (polish and release) next.** Phase 2 closed (15 Dec 2026): 2a–2c, 2d (Profiles window, pulled forward from Phase 4) and 2e (Game Mode launcher; Game Mode is launcher-only, forcing removed) all passed their checklists (docs/testing.md). Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
+Status: **Phase 3 closed (16 Dec 2026): smooth scrolling with presets and sliders, fast spins on macOS's curve, a soft start; Grimm's daily-use pass (docs/testing.md, 3d). Phase 4 (polish and release) started 16 Dec 2026: 4a Settings and Profiles polish closed; 4b About and icons built, awaiting test pass.** Phase 2 closed (15 Dec 2026): 2a–2c, 2d (Profiles window, pulled forward from Phase 4) and 2e (Game Mode launcher; Game Mode is launcher-only, forcing removed) all passed their checklists (docs/testing.md). Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
 
 ---
 
@@ -195,6 +195,8 @@ Built in four steps (decided 15 Dec 2026, docs/decisions.md 3A–3F): **3a** spi
 Done when: it feels at least as good as Mos/LinearMouse in daily use, with no stuck momentum or double scrolling.
 
 ### Phase 4 — Polish and release
+Built in four steps (decided 16 Dec 2026, docs/decisions.md): **4a** Settings and Profiles polish (render every window and the menu, Grimm picks what changes); **4b** About page and icons (app icon added to scope); **4c** Release build, README, `THIRD_PARTY_NOTICES.md`; **4d** version and GitHub release (making the repo public is Grimm's call).
+
 - Settings UI built properly (scroll tuning; polish of the Profiles window built in 2d).
 - Quiet Grimm flavour: about page with the eye sigil, in the default Grimm edition (black/white/red house theme; use the grimm-design skill).
 - README (what, why, install, Gatekeeper step, permissions, FAQ incl. the polling-rate tip), `THIRD_PARTY_NOTICES.md`, signed release build, GitHub release.

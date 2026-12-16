@@ -977,3 +977,35 @@ With macOS's full curve (3C-d): "much better but a little bit too much now. Shou
 ## 2026-12-16 · Phase 3 closed (Grimm)
 - **3d passed:** "everything holds up", the whole daily-use checklist, on the retuned build (f458727). PLAN's "done when" is met: as good as Mos/LinearMouse in daily use, no stuck momentum or double scrolling.
 - The preset values (Soft 80 px / 200 ms, Standard 60 px / 90 ms, Far 120 px / 90 ms) and the names stand. Phase 3 closed; Phase 4 (polish and release) next.
+
+---
+
+## 2026-12-16 · Phase 4 · Steps (Grimm)
+- **Four steps, visible work first:** 4a Settings and Profiles polish, 4b About page and icons, 4c Release build and docs, 4d publishing. Why: the README's screenshots and the release build depend on the final UI. Rejected for now: a Release-config build first (Debug and Release share the signing setup and helpers, so the risk is small).
+- **4a starts with an audit:** every window and the menu rendered light and dark from the scratch harness; Grimm picks what changes from a list of rough spots with options.
+- **Raised, decided in their steps:** an app icon (none exists; proposed for 4b), keeping the SF Symbol menu bar icon (proposed), Settings as one page or tabs (4a), making the repo public (4d).
+
+## 2026-12-16 · Phase 4a · Audit picks (Grimm: "Yes, recommended")
+Audit: every window and the menu rendered light and dark (scratch harness). Seven rough spots, each with options; Grimm took the recommended pick for all seven.
+- **4A-1 · Sliders line up.** The end words get one fixed width, so the Step and Speed tracks start and end at the same place. Rejected: words under the track ends.
+- **4A-2 · Settings stays one page; About is its own small window,** opened from an "About Sleight" item in the menu (normal for menu bar utilities; Settings is already tall). Rejected: tabs (General / Scrolling / About), an About section at the bottom. The window's content is 4b's, from mockups.
+- **4A-3 · Launch at login and the permission share one group, no header.** Rejected: keeping two thin groups.
+- **4A-4 · Nothing is focused when the Profiles window opens,** so a stray key can't rename the profile (the Name field used to open selected).
+- **4A-5 · Finished Game Mode setup collapses to one line.** When all four steps are green (notifications allowed, learned, launcher made, working), the steps become one line: "Launcher ready: ‹launcher›", its step-4 status ("Working. Checked …"), and Show in Finder. Any step grey or red shows the four steps again, so a user who said no to notifications keeps seeing the steps (step 1 is grey). Rejected: keeping the four steps forever (P2 as built).
+- **4A-6 · The Profiles window opens taller,** 820 pt where the screen has room, so all four steps fit. Only a first open: after that the window reopens where the user left it (frame autosave).
+- **4A-7 · No repeated name in the menu.** The "Profile: ‹name›" line is left out while a Game Mode line already names that profile. Rejected: both lines, one merged line.
+
+### 2026-12-16 · 4a closed (Grimm)
+- The checklist (docs/testing.md, Phase 4a) marked passed by Grimm. 4b (About and icons) next.
+- **The CS2 launcher incident:** the render harness's launcher sync moved Grimm's `cs2 (Game Mode).app` to the Trash. Finder offered no Put Back (a file trashed by `FileManager.trashItem` can lack Finder's put-back record). Restarting Sleight remade it from config.json's launch details: same bundle ID, so the "working" record in launchers.json still applies. A Dock icon pointing at the old copy has to be dragged in again. Prevention: docs/screenshots.md.
+
+
+## 2026-12-16 · Phase 4b · About, icons, menu bar (Grimm)
+Mockups (scratch, light and dark): About A (Hearsay's layout, always white), B (the same, following dark mode), C (A plus links); icons A mouse, B reverse arrows, C steps into a glide; menu bar A SF Symbol mouse, B the icon's mouse with its axis. All in Hearsay's family (its approved icon and About window).
+- **4B-1 · About = B with C's links.** Hearsay's layout: the eye (Hearsay's `GrimmEye.pdf`, converted unchanged from the design system's `grimm-eye-full.svg`), a red rule edge to edge, the name, a serif line, a red stamp, then "Source code · Licence". White in light mode, house black in dark mode with the stamp in `red-light` (contrast). System fonts only, as Hearsay: no bundled fonts, no font licences.
+- **Description (Grimm's words):** "Profile-based Game Mode and mouse smoothing. Pretty nifty combination if you ask me." (Hyphen added, Grimm's choice.)
+- **Stamp:** `TOOL 01 · V‹version›` / `BY GRIMM · GPL-3.0`. **Sleight is Grimm's TOOL 01** (Grimm). Note: Hearsay's notes and Siphon's brief also say TOOL 01; renumbering them is outside Sleight.
+- **Links:** Source code opens github.com/eyeofgrimm/sleight (works for others once the repo is public, 4d). Licence opens the GPL-3.0 text shipped inside the app (works offline, matches the running version).
+- **Behaviour (Grimm: "good"):** "About Sleight" in the menu's last group, just above Quit Sleight; opens in front; drag by the background; ⌘W closes; choosing it again brings the same window forward; not resizable; no hover effects, no motion (Reduce Motion changes nothing).
+- **4B-2 · App icon A, the mouse:** black squircle, white mouse, the red axis as its seam top to bottom, the wheel a red block on the axis. Drawn by a script in the repo, like Hearsay's.
+- **4B-3 · Menu bar B:** the icon's mouse with its axis, as a template glyph; filled (seam and wheel cut out) while a launcher-started game has Game Mode on (HH2). Replaces the SF Symbol placeholder.

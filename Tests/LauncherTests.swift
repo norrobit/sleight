@@ -398,3 +398,33 @@ struct FullscreenTests {
         #expect(!FullscreenCheck.isFullscreen(pid: 42, windows: windows, displays: [display]))
     }
 }
+
+@Suite("Phase 4a: finished setup and the menu")
+struct Phase4aTests {
+    private let day = Date(timeIntervalSince1970: 1_800_000_000)
+    private var working: LauncherHealth { .working(date: day, crossOver: "26.3", macOS: "27.2.1") }
+
+    /// 4A-5: one line only when all four steps are green.
+    @Test func setupFinishedOnlyWhenAllGreen() {
+        #expect(GameModeSetup.isFinished(notificationsAllowed: true, learned: true, launcherMade: true, health: working))
+        // Notifications declined: step 1 is grey, so the steps stay.
+        #expect(!GameModeSetup.isFinished(notificationsAllowed: false, learned: true, launcherMade: true, health: working))
+        #expect(!GameModeSetup.isFinished(notificationsAllowed: true, learned: false, launcherMade: true, health: working))
+        #expect(!GameModeSetup.isFinished(notificationsAllowed: true, learned: true, launcherMade: false, health: working))
+        #expect(!GameModeSetup.isFinished(notificationsAllowed: true, learned: true, launcherMade: true, health: .waiting))
+        #expect(!GameModeSetup.isFinished(notificationsAllowed: true, learned: true, launcherMade: true,
+                                          health: .notChecked(crossOverNow: "26.4", macOSNow: "27.2.1",
+                                                              crossOverChanged: true, macOSChanged: false)))
+        #expect(!GameModeSetup.isFinished(notificationsAllowed: true, learned: true, launcherMade: true,
+                                          health: .broken(problem: .noGameMode, bottle: nil, date: day)))
+    }
+
+    /// 4A-7: no "Profile:" line repeating a Game Mode line's name.
+    @Test func profileLineNotRepeated() {
+        #expect(!LauncherText.menuShowsProfileLine(profile: nil, gameModeProfiles: []))
+        #expect(LauncherText.menuShowsProfileLine(profile: "Safari", gameModeProfiles: []))
+        #expect(!LauncherText.menuShowsProfileLine(profile: "Counter-Strike 2", gameModeProfiles: ["Counter-Strike 2"]))
+        // Another game's Game Mode line (alt-tabbed to a different profile's app): still shown.
+        #expect(LauncherText.menuShowsProfileLine(profile: "Safari", gameModeProfiles: ["Counter-Strike 2"]))
+    }
+}

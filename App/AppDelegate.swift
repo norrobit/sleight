@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: SettingsWindowController?
     private var profilesWindow: ProfilesWindowController?
     private var onboardingWindow: OnboardingWindowController?
+    private let aboutWindow = AboutWindowController()
     private var notices: LauncherNotices?
     private var signalSources: [DispatchSourceSignal] = []
 
@@ -34,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSettings: { settingsWindow.show() },
             openProfiles: { profilesWindow.show() },
             openOnboarding: { onboardingWindow.show() },
+            openAbout: { [aboutWindow] in aboutWindow.show() },
             openProfile: openProfile
         )
         self.notices = notices

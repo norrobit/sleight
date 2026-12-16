@@ -182,6 +182,7 @@ struct ProfileEditorView: View {
 /// The setup steps for a game's Game Mode launcher (decisions P2 amended, U1, step colours, B1).
 /// Numbered, each with a status line: green when done, grey while waiting, red for a problem.
 /// Step 4's line is the launcher's ongoing state: working, not checked, or broken (B1).
+/// Once all four are green, they collapse to one line (decision 4A-5).
 struct GameModeSteps: View {
     let profile: Profile
     let launchers: LauncherSupervisor
@@ -194,15 +195,35 @@ struct GameModeSteps: View {
 
     var body: some View {
         Group {
-            notificationStep
-            learnStep
-            launcherStep
-            checkStep
+            if let launcherURL, isFinished {
+                finishedLine(launcherURL)
+            } else {
+                notificationStep
+                learnStep
+                launcherStep
+                checkStep
+            }
         }
         .onAppear { notifications.refresh() }
         // The user may have changed it in System Settings while Sleight was in the background.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             notifications.refresh()
+        }
+    }
+
+    private var isFinished: Bool {
+        GameModeSetup.isFinished(notificationsAllowed: notifications.status == .allowed,
+                                 learned: profile.launcher != nil,
+                                 launcherMade: launcherURL != nil,
+                                 health: launchers.health(forExe: exe))
+    }
+
+    /// Setup done: one line with no number, the launcher's state and Show in Finder (4A-5).
+    private func finishedLine(_ launcherURL: URL) -> some View {
+        StepRow(number: nil, title: "Launcher ready: \(launcherName)",
+                status: LauncherText.stepFour(launchers.health(forExe: exe), dateText: Self.dateText),
+                state: .done) {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([launcherURL]) }
         }
     }
 
@@ -270,11 +291,11 @@ struct GameModeSteps: View {
     }
 }
 
-/// One numbered step.
+/// One numbered step, or with no number, the line a finished setup collapses to (4A-5).
 struct StepRow<Trailing: View>: View {
     enum State { case done, waiting, problem }
 
-    let number: Int
+    let number: Int?
     let title: String
     let status: String
     let state: State
@@ -282,9 +303,11 @@ struct StepRow<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(number).")
-                .monospacedDigit()
-                .foregroundStyle(color)
+            if let number {
+                Text("\(number).")
+                    .monospacedDigit()
+                    .foregroundStyle(color)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).fixedSize(horizontal: false, vertical: true)
                 Text(status)
@@ -309,7 +332,7 @@ struct StepRow<Trailing: View>: View {
 }
 
 extension StepRow where Trailing == EmptyView {
-    init(number: Int, title: String, status: String, state: State) {
+    init(number: Int?, title: String, status: String, state: State) {
         self.init(number: number, title: title, status: status, state: state) { EmptyView() }
     }
 }

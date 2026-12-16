@@ -3,10 +3,12 @@ import AppKit
 /// The menu bar icon and its menu (decided 2026-12-14, changed 2026-12-15):
 ///   [status line, only when something's wrong]
 ///   [Game Mode On / Not Working / Off: ‹profile›, with a second line, while a Game Mode game runs (2e, A2, M3)]
-///   [Profile: ‹name›, only while a profile is in control (2b, decision E1)]
+///   [Profile: ‹name›, only while a profile is in control (2b, decision E1), and no Game Mode
+///    line names it already (4A-7)]
 ///   Profiles…                (2d)
 ///   Settings…
 ///   [Debug builds: Kill Tap, Stall Next Scroll]
+///   About Sleight            (4b, decision 4B-1)
 ///   Quit Sleight
 ///
 /// Reverse Mouse Wheel and Pointer Acceleration left the menu (Grimm, 2026-12-15): settings live
@@ -19,6 +21,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let openSettings: () -> Void
     private let openProfiles: () -> Void
     private let openOnboarding: () -> Void
+    private let openAbout: () -> Void
     private let openProfile: (String) -> Void
     private let statusItem: NSStatusItem
     private let menu = NSMenu()
@@ -26,11 +29,13 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private var gameItems: [(item: NSMenuItem, line: LauncherSupervisor.MenuLine)] = []
 
     init(model: AppModel, openSettings: @escaping () -> Void, openProfiles: @escaping () -> Void,
-         openOnboarding: @escaping () -> Void, openProfile: @escaping (_ exe: String) -> Void) {
+         openOnboarding: @escaping () -> Void, openAbout: @escaping () -> Void,
+         openProfile: @escaping (_ exe: String) -> Void) {
         self.model = model
         self.openSettings = openSettings
         self.openProfiles = openProfiles
         self.openOnboarding = openOnboarding
+        self.openAbout = openAbout
         self.openProfile = openProfile
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
@@ -45,7 +50,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let topLines = [statusLine()].compactMap { $0 } + gameModeLines() + [profileLine()].compactMap { $0 }
+        let gameLines = gameModeLines()
+        let topLines = [statusLine()].compactMap { $0 } + gameLines + [profileLine()].compactMap { $0 }
         topLines.forEach(menu.addItem)
         if !topLines.isEmpty { menu.addItem(.separator()) }
 
@@ -59,6 +65,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         #endif
 
         menu.addItem(.separator())
+        menu.addItem(item("About Sleight", #selector(showAbout)))
         menu.addItem(item("Quit Sleight", #selector(quit), key: "q"))
     }
 
@@ -123,8 +130,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     /// "Profile: ‹name›", grey and not clickable, while a profile is in control (decision E1).
+    /// Call after `gameModeLines()`, which it reads to avoid naming the same profile twice (4A-7).
     private func profileLine() -> NSMenuItem? {
-        guard let name = model.effective.profileName else { return nil }
+        guard let name = model.effective.profileName,
+              LauncherText.menuShowsProfileLine(profile: name, gameModeProfiles: gameItems.map(\.line.profileName))
+        else { return nil }
         let line = NSMenuItem(title: "Profile: \(name)", action: nil, keyEquivalent: "")
         line.isEnabled = false
         return line
@@ -132,14 +142,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     // MARK: - Icon
 
-    /// Placeholder mouse until the Phase 4 design pass. Template image: macOS tints it for any
-    /// menu bar. Filled while a launcher-started game has Game Mode on (decision HH2).
+    /// The mouse with its axis (decision 4B-3, MenuBarIcon), filled while a launcher-started game
+    /// has Game Mode on (decision HH2).
     private func setIcon() {
-        let filled = model.launchers.iconFilled
-        let image = NSImage(systemSymbolName: filled ? "computermouse.fill" : "computermouse",
-                            accessibilityDescription: filled ? "Sleight, Game Mode on" : "Sleight")
-        image?.isTemplate = true
-        statusItem.button?.image = image
+        statusItem.button?.image = MenuBarIcon.image(gameModeOn: model.launchers.iconFilled)
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -165,6 +171,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     @objc private func showOnboarding() {
         openOnboarding()
+    }
+
+    @objc private func showAbout() {
+        openAbout()
     }
 
     @objc private func quit() {
