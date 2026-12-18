@@ -16,5 +16,14 @@ DEVELOPMENT_TEAM =
 // launch ("different Team IDs", docs/decisions.md). We don't use previews, so nothing is lost.
 ENABLE_DEBUG_DYLIB = NO
 
+// Apple silicon only (docs/decisions.md, 4C-2): Intel was never tested, and macOS Game Mode
+// doesn't exist on Intel Macs. Xcode's default would build a universal app.
+ARCHS = arm64
+
+// Release only: don't add the debugging entitlement (get-task-allow), which lets a debugger
+// attach to the running app. Xcode adds it whenever it can't tell the identity is a distribution
+// one, and a self-signed certificate never looks like one. Debug keeps it for Xcode's debugger.
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS[config=Release] = NO
+
 // Optional: present only on machines that have the certificate. The "?" makes it optional.
 #include? "Local.xcconfig"

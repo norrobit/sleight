@@ -630,3 +630,36 @@ Rebuild and run Sleight from Xcode first.
 
 ### Rendered (Claude, 2026-12-16)
 - About window rendered from the real view, light and dark: rule edge to edge, tokens for black floors in dark (ink-muted #a8a59d, red-light stamp). Menu bar glyph rendered as a template on light and dark bars, normal and filled. The built app's icon as macOS draws it at 128/64/32/16: macOS adds its own edge lighting, no grey frame. 180 unit tests pass (1 new: the bundled licence matches LICENSE).
+
+---
+
+## Phase 4c — Release build, dmg, README (decisions 4C-1 … 4C-8)
+
+What only the Release build can show: the dmg, Gatekeeper's first launch, the permission carrying over to a differently built copy, and the Release helpers (watchdog, launcher).
+
+### Build
+- [ ] Quit your running Sleight from its menu.
+- [ ] `bash tools/release.sh` ends with every line ✓, then the dmg's path and SHA-256. (It warns about uncommitted changes until 4c is committed; that's fine.)
+- [ ] To test Gatekeeper as a downloader would see it, mark the dmg as downloaded: `xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" build/release/Sleight-0.1.0.dmg`
+
+### The dmg
+- [ ] Opening it shows Sleight on the left and Applications on the right, large icons, on your main display.
+- [ ] Drag Sleight to Applications.
+
+### First launch
+- [ ] Open Sleight from Applications: macOS refuses it ("can't check it for malicious software"). Click Done.
+- [ ] System Settings > Privacy & Security, Open Anyway next to Sleight, enter your password: it opens.
+- [ ] No permission window: Device Control and Data Access carries over from your own builds (same certificate). The README promises this for updates.
+
+### Works as before
+- [ ] Wheel reversed, trackpad natural; smooth scrolling as you left it.
+- [ ] About window: V0.1.0.
+- [ ] CS2: Sleight rewrites the launcher once (its built-in launcher program changed). Start CS2 from it: Game Mode turns on, the menu bar icon fills, step 4 says Working.
+- [ ] With CS2 (or any app whose profile changes acceleration) in front, Force Quit Sleight in Activity Monitor: acceleration goes back to your setting within a second (the Release watchdog).
+- [ ] Quit Sleight normally: acceleration is your own setting.
+
+### README
+- [ ] Read it on GitHub after it's pushed, in light and dark (GitHub's theme setting): the screenshots follow the theme, and the links (Releases, LICENSE, THIRD_PARTY_NOTICES, Wine bug) work.
+
+### After the test
+- Two copies of Sleight now exist (Applications and your Xcode build). Keep one running; Launch at login opens whichever copy turned it on last.

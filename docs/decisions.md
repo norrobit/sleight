@@ -1013,3 +1013,18 @@ Mockups (scratch, light and dark): About A (Hearsay's layout, always white), B (
 ### 2026-12-16 · 4b closed (Grimm)
 - The checklist (docs/testing.md, Phase 4b) marked passed by Grimm on the rebuilt app (8496f0f). 4c (release build and docs) next.
 
+
+
+## 2026-12-18 · Phase 4c · Release build (Grimm)
+A test Release build (scratch) built cleanly, all three binaries signed `Sleight Dev` with hardened runtime, `codesign --verify --deep --strict` passing. Two findings: the build was universal (x86_64 + arm64, Xcode's default), and it carried `com.apple.security.get-task-allow` (Xcode injects it because it can't tell a self-signed certificate from a development one; it lets a debugger attach to the running app, so it shouldn't ship).
+- **4C-1 · A plain dmg:** Sleight.app and an Applications shortcut, no background art. Rejected: a zip like Hearsay's (recommended, for matching install steps across Grimm apps), both.
+- **4C-2 · Apple silicon only** (`ARCHS = arm64`, all configurations). Why: Intel was never tested, and macOS Game Mode only exists on Apple silicon. Intel users can build from source. Rejected: universal, untested on Intel.
+- **4C-3 · The README shows two screenshots,** Settings and Profiles. Rejected: one (Settings), none like Hearsay.
+- **4C-4 · Releases are built by `tools/release.sh`:** builds Release, refuses an ad hoc signature or the debug entitlement, checks the helpers, makes the dmg, prints its SHA-256. Rejected: a written checklist only.
+- **No debug entitlement in Release** (`CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO` for Release only). Debug keeps it.
+- **4C-5 · The dmg window is arranged:** Sleight on the left, Applications on the right, 128 pt icons, a compact window (Finder's layout file, kept in `tools/dmg/DS_Store`, copied in by the release script). Rejected: Finder's default (sorted by name, so Applications sat left of Sleight in a mostly empty window). Note: the layout file stores the window's position; it's set on the main display (bottom-left origin), never on a second screen, or the window opens off-screen for most people.
+- **4C-6 · The README opens with the About line,** "Profile-based Game Mode and mouse smoothing. Pretty nifty combination if you ask me." No separate tagline. Rejected: "The wheel turns the other way. Nothing else does." (recommended), "Small tricks for a wheel mouse."
+- **4C-7 · README screenshots follow the reader's GitHub theme:** light and dark captures of each window, shown with `<picture>` and `prefers-color-scheme`. Rejected: light only, dark only.
+- **4C-8 · The Profiles screenshot shows Counter-Strike 2 with its Game Mode launcher ready,** rendered with launcher sync disabled (docs/screenshots.md). Rejected: a generic app profile.
+- **README outline (Grimm: agreed):** opening and who it's for · What it does + screenshots · Requirements · Install (drag, open from Applications, Gatekeeper) · Permissions (Accessibility, Notifications, everything put back) · FAQ (choppy aim under CrossOver: acceleration vs polling rate; why Game Mode needs a launcher; trackpad untouched; uninstall) · Build from source · License and notices.
+- **4C-9 · Grimm's marks are reserved, not GPL** (Grimm: "A of course"): the eye mark (`App/GrimmEye.pdf`), the app icon and the menu bar icon. The code that draws the icons stays GPL-3.0; the designs are reserved under GPL-3.0 §7(e). Said in THIRD_PARTY_NOTICES.md and the README's License section; a modified version must replace them. Why: the eye is Grimm's sigil across all work, and a fork wearing it would pass for Grimm's. Rejected: reserving the eye only, leaving both under GPL. **Hearsay** has the same unreserved `GrimmEye.pdf`; left alone for now (Grimm: it isn't done yet).
