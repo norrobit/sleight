@@ -19,8 +19,8 @@ enum SmoothScale {
         var positions: (step: Int, speed: Int) {
             switch self {
             case .soft: (2, 5)       // 80 px, 200 ms: floatier, a little further
-            case .standard: (1, 9)   // 60 px, 90 ms: Grimm's tuned settings (2026-12-16)
-            case .far: (4, 9)         // 120 px, 90 ms: Standard's snap, twice the distance
+            case .standard: (1, 6)   // 60 px, 170 ms: Grimm's tuned settings (2026-12-18)
+            case .far: (4, 9)         // 120 px, 90 ms: a quick snap, twice Standard's distance
             }
         }
 

@@ -7,8 +7,8 @@ struct SmoothSettings: Equatable, Sendable {
     /// How long one notch's glide takes to (nearly) finish, in seconds (the "speed").
     var duration: Double
 
-    /// The Standard preset and the defaults: Grimm's own tuned settings (2026-12-16).
-    static let standard = SmoothSettings(step: 60, duration: 0.09)
+    /// The Standard preset and the defaults: Grimm's own tuned settings (2026-12-16, speed 2026-12-18).
+    static let standard = SmoothSettings(step: 60, duration: 0.17)
 }
 
 /// The smooth-scrolling engine: notches in, pixels and phase labels out, one display frame at a time.
