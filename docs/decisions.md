@@ -1032,3 +1032,11 @@ A test Release build (scratch) built cleanly, all three binaries signed `Sleight
 ### 2026-12-18 · Standard is slower (Grimm)
 - **"Change the Standard profile to this":** Standard and the defaults are now step 60 px (Step mark 2 of 10, unchanged), speed **170 ms** (Speed mark 7 of 10; was 90 ms, the fastest mark). These are the Custom values Grimm had settled on in daily use. Soft (80 px / 200 ms) and Far (120 px / 90 ms) unchanged; Far is no longer "Standard's speed", just a quicker, longer step.
 - Anyone already on 60 px / 90 ms now shows as Custom; nothing is migrated.
+
+## 2026-12-18 · Phase 4d · What goes public (Grimm)
+Researched how open-source apps are usually kept: decision records and plans normally live in the public repo, next to the code; publishing app-only snapshots of a privately developed repo is discouraged; history is rewritten mainly to remove secrets, and Sleight's history has none (noreply author email, no tokens or personal data).
+- **The repo goes public with its plan and docs** (Grimm: "keep the plan and docs, do as recommended"): PLAN.md, decisions and the testing checklists stay. No history rewrite; the code's citations of decisions keep working. Rejected: app-only, by rewriting history (Grimm's first pick before the research), or by a separate public repo.
+- **`spikes/` and `CLAUDE.md` leave git too** (Grimm), kept on his Mac only (`.git/info/exclude`). The Phase 0 spikes stay on disk as the evidence behind the early decisions; CLAUDE.md is the working rules for sessions. The public docs still mention `spikes/` paths (13 times in this log, a few in PLAN.md and testing.md): those now name files only Grimm has. Earlier commits still hold both; harmless.
+- **`docs/next-session.md` leaves git** and stays on Grimm's Mac only (`.git/info/exclude`): it's a hand-off between work sessions, meaningless to visitors, and nothing public links to it. Earlier commits still hold it; harmless.
+- `docs/testing.md` and `docs/screenshots.md` stay public after all: PLAN.md and this log cite them (17 and 2 times) as the record of each phase's pass.
+- **README Requirements:** macOS 26 or later is tested; 14 and 15 are built for but untried, so some features (pointer acceleration especially) may not work there. Rejected: requiring macOS 26; a FAQ entry only.

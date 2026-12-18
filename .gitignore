@@ -30,13 +30,5 @@ build/
 .env
 *.log
 
-# Compiled spike binaries (source is committed; rebuild with swiftc / build.sh)
-spikes/delta-logger/delta-logger
-spikes/accel-toggle/accel-toggle
-spikes/app-watcher/app-watcher
-spikes/scroll-fields/scroll-fields
-spikes/running-apps/running-apps
-spikes/smooth-post/smooth-post
-
 # Local signing identity (see xcconfig/Base.xcconfig)
 xcconfig/Local.xcconfig

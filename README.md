@@ -25,7 +25,8 @@ By Grimm.
 
 ## Requirements
 
-- A Mac with Apple silicon, macOS 14 or later.
+- A Mac with Apple silicon.
+- macOS 26 or later is tested. It's built to run on macOS 14 and 15 too, but that hasn't been tried, so some features (pointer acceleration especially) may not work there.
 - For Game Mode: CrossOver, and a game that runs in it. Nothing else to install.
 
 ## Install
