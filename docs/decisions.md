@@ -1052,3 +1052,18 @@ Test and numbers: docs/testing.md, "Game Mode in Path of Exile 2".
 - **4c is complete** (Grimm). The launcher fixes above weren't tried in a game before the release (Grimm's call); unit tests cover them.
 - **v0.1.0 is tagged and released on GitHub while the repo is still private.** Grimm makes it public later. The Sleight Dev certificate is backed up (Grimm).
 - **CHANGELOG.md** follows Keep a Changelog, with a "Known limits" section added so the untested parts are said up front.
+
+## 2026-12-21 · README rewritten (Grimm: plain, open about the limits, no hype, no "By Grimm")
+- **New wording throughout,** simple enough for someone who has never heard of Game Mode or pointer acceleration, checked line by line against the code and docs/testing.md. A Limits section comes right after "What it does", with a warning at the top that points to it. It takes over "Tell me how it runs" and its request for feedback.
+- **Replaces 4C-6** (opening with the About line): the README opens with what the app does, Game Mode still first. The About window keeps its line. **Replaces 4C-8:** the Profiles screenshot shows Path of Exile 2. 4C-3 and 4C-7 stand (two screenshots, light and dark), now captured at 2x; the Settings one also showed the old Standard speed.
+- **Claims corrected:**
+  - Tested on macOS 27 only. It said "macOS 26 or later", but every recorded test is on 27.2.1 or 27.3.
+  - Wine bug 46976 is closed as fixed in Wine 11 (11.0-rc5, January 2026), and CrossOver 26.3 carries Wine 11.0. The polling-rate advice is now only for an older CrossOver.
+  - Apple does have a tool that forces Game Mode (Xcode's `gamepolicyctl`); it said there was no way.
+  - Acceleration reaching CrossOver games is a "maybe": PLAN §3.1 never verified it.
+- **Limits said for the first time:** only Steam games tried; the game must be on the bottle's C: drive (`WindowsPath.split` finds the bottle by `/drive_c`, read from the code, not tried); one set of mouse settings for all wheel mice; no Magic Mouse test; no automatic updates; English only.
+- **Game Mode's effect (Grimm):** the README gives no fps figures and doesn't predict a result. It might help or not, depending on the Mac, the use and the game; the one game measured showed no clear difference.
+
+## 2026-12-21 · Copyright line (Grimm)
+- **"Copyright © 2026 Grimm." opens the README's License section.** Nothing named the copyright holder before. It's a legal notice, so it stands beside the README's "no By Grimm" rule.
+- **"Version 3 or later" isn't added** (Grimm: only if it becomes necessary). The licence stays stated as GPL-3.0.

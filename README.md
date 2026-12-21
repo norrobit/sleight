@@ -1,85 +1,168 @@
 # Sleight
 
-Profile-based Game Mode and mouse smoothing. Pretty nifty combination if you ask me.
+Sleight is a small app that sits in your Mac's menu bar. It turns on macOS Game Mode for Windows games you play through CrossOver, and it changes how a mouse with a wheel behaves on a Mac.
 
-Sleight is a small menu bar app for a Mac with a wheel mouse beside a trackpad. It reverses the mouse wheel and leaves the trackpad alone, makes the wheel scroll smoothly, and changes settings per app while that app is in front. For Windows games in CrossOver, it can also give a game real macOS Game Mode, which CrossOver games never get on their own.
+It's free and open source.
 
-By Grimm.
+**Before you download it:** it has only been tested on one Mac, and there are things it can't do. The full list is under [Limits](#limits).
 
 ## What it does
 
-- **Reverses the mouse wheel only.** The trackpad and Magic Mouse keep natural scrolling. macOS's own scroll direction setting is never touched.
-- **Smooth scrolling for wheel mice.** Each notch glides instead of jumping. Pick a feel (Soft, Standard, Far) or set the step and speed yourself, and try it in the window before you close it.
-- **Per-app profiles.** While an app or game is in front, a profile can turn pointer acceleration off and keep it off, and switch reversing and smoothing off so a game's wheel binds still work. Leave the app and everything goes back.
-- **Game Mode for CrossOver games.** Sleight makes a small launcher app for the game. Start the game from it and macOS treats it as a game: Game Mode turns on, with less going on in the background. Sleight checks that it worked and tells you if a launcher stops working.
+You can use any of these four things without the others.
+
+### Flips the mouse wheel, but not the trackpad
+
+macOS has one scroll direction for both the trackpad and the mouse wheel. If it feels right on one, it often feels backwards on the other. Sleight flips the wheel and leaves the trackpad alone.
+
+This is on when you first open Sleight.
+
+### Makes the wheel scroll smoothly
+
+A mouse wheel turns in little clicks, and the page jumps a bit with each one. Sleight turns each jump into a short glide. There are three ready-made feels (Soft, Standard and Far), or you can set the distance and speed yourself.
+
+This is off until you switch it on in Settings.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
-  <img alt="Sleight's Settings window: reverse mouse wheel, smooth scrolling with presets, step and speed sliders, and a preview to scroll in." src="docs/images/settings-light.png" width="440">
+  <img alt="Sleight's Settings window. Reverse mouse wheel and Smooth scrolling are on. Below them are the Soft, Standard and Far choices, sliders for step and speed, and a list to try the scrolling in." src="docs/images/settings-light.png" width="440">
 </picture>
+
+### Uses different mouse settings in different apps
+
+You can make a profile for an app or a game. While that app is in front, its profile applies. When you switch to something else, your normal settings come back.
+
+A profile can change three things:
+
+- **Pointer acceleration.** Normally, macOS moves the pointer further when you move the mouse faster. Some people turn this off for games, so the same hand movement always covers the same distance.
+- **Wheel direction.** Flipped or not.
+- **Smooth scrolling.** On or off. In a game where the wheel switches weapons, for example, you may want it off.
+
+### Turns on Game Mode for CrossOver games
+
+Game Mode is part of macOS. While a game is full screen, macOS lets it use the processor and graphics chip first, and holds background work back.
+
+macOS only does this for apps it recognises as games. A Windows game running in CrossOver isn't recognised, so it doesn't get Game Mode.
+
+Sleight gets around this by making a small launcher app for your game:
+
+1. The launcher is a real Mac app with a label that says "this is a game". When you open it, macOS reads the label and treats the running launcher as a game.
+2. The launcher gets everything ready: it finds the game in CrossOver and opens Steam if the game needs it.
+3. Then it turns into the game. It doesn't open the game as a second program next to itself, because macOS would see that as something new, without the label. Instead, the game takes the launcher's place inside the same running program.
+
+macOS is still looking at the program it recognised in step 1, but now that program is your game. When the game goes full screen, Game Mode comes on for it. Sleight doesn't change the game's files or CrossOver.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/profiles-dark.png">
-  <img alt="Sleight's Profiles window with a Counter-Strike 2 profile: acceleration off and enforced, reversing and smoothing off, Game Mode on, its launcher ready and working." src="docs/images/profiles-light.png" width="760">
+  <img alt="Sleight's Profiles window with a profile for Path of Exile 2. Pointer acceleration, the reversed wheel and smooth scrolling are off. Game Mode is on, and its launcher is ready and working." src="docs/images/profiles-light.png" width="760">
 </picture>
 
-## Tell me how it runs
+## Limits
 
-I've only properly tested Game Mode in one game, Path of Exile 2, on one Mac. The fps stayed the same. Perhaps in other games the difference will be visible, but I don't have the time to test many. If you try one, [tell me](../../issues) the game, your Mac and what changed, even if nothing did.
+**Game Mode**
 
-## Requirements
+- **It might make a game run better, or it might not.** That depends on the game, your Mac and what else is running. I've only measured one game, Path of Exile 2 on an M5 MacBook Air, with little else open, and saw no clear difference there. Yours may be different.
+- **You have to start the game from its launcher.** If you press Play in Steam, the game still gets its profile's mouse settings, but not Game Mode.
+- **Only Steam games have been tried.** Games from other stores, games that open through their own launcher and games with strict anti-cheat may not work.
+- **The game has to be installed on its CrossOver bottle's C: drive.** Sleight can't set up a game on another drive.
+- **An update can break it.** The launcher relies on how CrossOver, Steam and macOS work today, and some of that isn't documented. Sleight checks when you play from the launcher and tells you if it sees that Game Mode didn't come on, but fixing it may take a new version of Sleight.
 
-- A Mac with Apple silicon.
-- macOS 26 or later is tested. It's built to run on macOS 14 and 15 too, but that hasn't been tried, so some features (pointer acceleration especially) may not work there.
-- For Game Mode: CrossOver, and a game that runs in it. Nothing else to install.
+**Mouse**
+
+- **All wheel mice share the same settings.** You can't set up two mice differently. The glide's distance and speed are also the same in every app.
+- **Some mice may not be affected.** Sleight ignores anything that scrolls the way a trackpad does. That should include the Magic Mouse, but I don't have one to test.
+- **Don't run it next to another app that flips or smooths scrolling.** Two apps flipping the wheel cancel each other out.
+- **It doesn't change buttons, DPI or polling rate.**
+
+**Everything else**
+
+- **It has had very little testing:** one person, one Mac, one mouse, macOS 27. It's built to run on macOS 14 and later, but older versions haven't been tried and some things may not work there.
+- **Apple hasn't checked it.** macOS will warn you the first time you open it. See [Install](#install).
+- **It doesn't update itself.** New versions appear on the [Releases](../../releases) page.
+- **It's only in English.**
+
+If you try it, [tell me how it went](../../issues): which game or mouse, which Mac, and what changed. "Nothing changed" is useful too.
+
+## What you need
+
+- A Mac with Apple silicon (M1 or newer).
+- macOS 14 or later. Only macOS 27 has been tested.
+- A mouse with a wheel, for the scrolling features.
+- [CrossOver](https://www.codeweavers.com/crossover), only for Game Mode. It's a separate, paid app. I tested with version 26.3.
 
 ## Install
 
-Download the dmg from [Releases](../../releases), open it and drag Sleight to Applications. Then open Sleight from Applications, not from the dmg: macOS ties its permission to the copy you run.
+1. Download the dmg from [Releases](../../releases) and open it.
+2. Drag Sleight to Applications.
+3. Open Sleight from Applications, not from the dmg.
 
-Sleight isn't notarized by Apple. It was made for personal use first, and may be notarized later if there's a need for it. Until then, macOS won't open it the first time:
+macOS will refuse to open it the first time. Apple checks apps for known malware if the developer pays for a yearly membership and sends them in. I haven't done that: I built Sleight mainly for myself, so I didn't see a benefit in paying the fee. I might at some point, if people want it.
 
-1. Open Sleight. macOS says it can't check it for malicious software. Click Done.
-2. Open System Settings > Privacy & Security, scroll down and click Open Anyway next to Sleight.
-3. Enter your password. From then on it opens like any other app.
+If you'd rather not trust an unchecked app, that's reasonable: the code is all here, and you can [build it yourself](#build-it-yourself).
 
-Or build it yourself (see below).
+To open it anyway:
 
-## Permissions
+1. In the warning, click Done.
+2. Open System Settings > Privacy & Security and scroll down to Security.
+3. Click Open Anyway next to Sleight, then enter your password. The button goes away about an hour after you tried to open the app. If it's gone, open Sleight again.
 
-- **Accessibility** (called Device Control and Data Access from macOS 27). Sleight changes scroll events as they happen, and macOS only lets apps do that with this permission. Whenever it's missing, Sleight opens a window that takes you to the switch.
-- **Notifications**, only if you set up Game Mode for a game. Sleight uses them to tell you when a launcher has a problem. Say no and the same news shows in Sleight's menu instead.
+You do this once for each version you download. Sleight then asks for a permission, explained [below](#permissions-and-changes).
 
-**Anything Sleight changes, it puts back.** Pointer acceleration is the only system setting it changes, and only while a profile asks for it. It writes the original value down before changing it and restores it when the app leaves the front or when you quit. If Sleight crashes or is force-quit, a small helper inside it restores the value straight away. If that's gone too, Sleight does it the next time it opens.
+Sleight has no Dock icon and no main window. Look for the mouse in the menu bar.
 
-## FAQ
+## Set up Game Mode for a game
 
-**My aim feels choppy in a CrossOver game. Will Sleight fix it?**
-It depends which kind of choppy. Turn on a frametime graph in the game and move the mouse.
-- If the graph spikes only while the mouse moves, it's the mouse's polling rate: a known Wine problem with 1000 Hz mice ([Wine bug 46976](https://bugs.winehq.org/show_bug.cgi?id=46976)). Set the mouse to 500 Hz or lower in its own software. Sleight can't change that.
-- If frametimes stay flat but aim still feels inconsistent, it's pointer acceleration leaking into the game. Make a profile for the game with acceleration off. Sleight holds it off while the game is in front, even if something turns it back on.
+1. Start the game the way you normally do.
+2. Click the mouse in the menu bar, choose Profiles… and click **+**. Pick the game from the list and add it. It may be listed by its file name, such as `PathOfExileSteam.exe`.
+3. Switch on Game Mode in the profile. Sleight reads how the game was started and makes the launcher.
+4. If you want to be told when something goes wrong, click Allow Notifications.
+5. Quit the game. Click Show in Finder in the profile to find the launcher, and start the game from there. You can drag the launcher to the Dock.
 
-**Why does Game Mode need a launcher?**
-macOS turns Game Mode on for apps that say they're games. A CrossOver game is a Windows program running inside CrossOver, so there's nothing for macOS to read. Apple offers no way to turn Game Mode on from the outside. The launcher Sleight makes is a real Mac app that says it's a game, and it starts your game, so macOS gives that game Game Mode. Start the game any other way and it still gets the profile's mouse settings, just not Game Mode.
+The launcher opens Steam first if the game needs it. While Game Mode is on, the mouse in the menu bar is filled in.
 
-**How do I set up Game Mode for a game?**
-In Profiles, add a profile for the game and switch Game Mode on. Then follow the steps under it: allow notifications, start the game once the usual way (from Steam or CrossOver) so Sleight can learn how it starts, and use the launcher it makes in `~/Applications/Sleight/`. You can drag the launcher to the Dock.
+## Permissions and changes
 
-**Does it touch my trackpad?**
-No. Sleight only changes scrolling from a mouse wheel. Trackpad and Magic Mouse scrolling pass through untouched.
+**Permissions it asks for**
 
-**Do I need to allow it again after an update?**
-No. Every release is signed with the same certificate, so the permission carries over to the new version.
+- **Accessibility**, which macOS 27 calls Device Control and Data Access. macOS requires it for any app that changes scrolling. It's a broad permission that would let an app do much more, but scrolling is the only input Sleight listens to or changes.
+- **Notifications**, only if you allow them while setting up Game Mode. They tell you when a launcher didn't work. Without them, you can still see it in Sleight's menu or in the game's profile.
 
-**How do I uninstall it?**
-If Launch at login is on, switch it off in Sleight's Settings. Quit Sleight from its menu, then delete:
-- Sleight from Applications
-- the launchers in `~/Applications/Sleight/`
-- its settings in `~/Library/Application Support/Sleight/`
+**What it changes on your Mac**
 
-Optionally, remove Sleight from the Accessibility list in System Settings > Privacy & Security.
+- **Pointer acceleration** is the only system setting a profile changes, and only while that profile's app is in front. Sleight writes down your setting first and puts it back when you leave the app or quit Sleight. If Sleight crashes, a small helper puts it back. If the helper is gone too, Sleight does it the next time it opens.
+- **Launchers** go in the `Applications/Sleight` folder inside your home folder. If you switch Game Mode off for a game or delete its profile, its launcher goes to the Trash.
 
-## Build from source
+**Privacy**
+
+Sleight doesn't connect to the internet and doesn't collect anything. Your settings stay in a file on your Mac.
+
+## Questions
+
+**My aim feels off in a CrossOver game. Will this fix it?**
+
+Maybe. If pointer acceleration is the cause, a profile with acceleration set to Off should help, and it's quick to try. I haven't measured how much of the Mac's acceleration reaches games through CrossOver, so I can't promise it.
+
+If the picture itself stutters, Sleight can't fix that. One known cause was a [bug in Wine](https://bugs.winehq.org/show_bug.cgi?id=46976), the software CrossOver is built on, with mice that report their position 1000 times a second. It's marked as fixed in Wine 11, which CrossOver 26.3 uses. On an older CrossOver, try a lower polling rate in your mouse's own software.
+
+**Why does Game Mode need a launcher? Can't Sleight just switch it on?**
+
+Apple doesn't give apps a way to do that. A developer tool in Xcode can force Game Mode on, but it does it for the whole Mac, and the game itself still isn't treated as a game. With the launcher it is.
+
+**Will I have to give permission again after an update?**
+
+You shouldn't have to. macOS ties the permission to the app's signature, and releases are signed with the same certificate.
+
+**How do I remove it?**
+
+1. If Launch at login is on, switch it off in Sleight's Settings.
+2. Quit Sleight from its menu.
+3. Delete Sleight from Applications.
+4. In Finder, choose Go > Go to Folder… and delete what's at each of these, if it's there:
+   - `~/Applications/Sleight` (the launchers)
+   - `~/Library/Application Support/Sleight` (your settings)
+   - `~/Library/Preferences/com.eyeofgrimm.sleight.plist` (window positions and other small things macOS remembers)
+5. In System Settings > Privacy & Security, remove Sleight from the Accessibility list (Device Control and Data Access on macOS 27).
+
+## Build it yourself
 
 You need Xcode.
 
@@ -90,8 +173,14 @@ xcodebuild -scheme Sleight -configuration Release -derivedDataPath build build
 open build/Build/Products/Release
 ```
 
-A copy you build is signed ad hoc, so it opens without the Gatekeeper steps above. macOS ties the Accessibility permission to the app's signature, though, so after each rebuild remove Sleight from the list in System Settings > Privacy & Security and allow it again.
+The last line opens the folder with Sleight in it. Drag it to Applications.
+
+macOS doesn't show the first-time warning for an app you built yourself. But each time you rebuild it, you have to remove Sleight from the Accessibility list and allow it again.
+
+How it works and why it's built this way is written down in [PLAN.md](PLAN.md) and [docs/decisions.md](docs/decisions.md).
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE). Grimm's eye mark and Sleight's icons aren't covered: they're reserved, so a modified version needs its own. Details and credits: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Copyright © 2026 Grimm.
+
+The code is [GPL-3.0](LICENSE). The eye mark and Sleight's icons are not: if you share a modified version, replace them with your own. Details and credits are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
