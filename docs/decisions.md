@@ -1040,3 +1040,15 @@ Researched how open-source apps are usually kept: decision records and plans nor
 - **`docs/next-session.md` leaves git** and stays on Grimm's Mac only (`.git/info/exclude`): it's a hand-off between work sessions, meaningless to visitors, and nothing public links to it. Earlier commits still hold it; harmless.
 - `docs/testing.md` and `docs/screenshots.md` stay public after all: PLAN.md and this log cite them (17 and 2 times) as the record of each phase's pass.
 - **README Requirements:** macOS 26 or later is tested; 14 and 15 are built for but untried, so some features (pointer acceleration especially) may not work there. Rejected: requiring macOS 26; a FAQ entry only.
+
+## 2026-12-21 · Path of Exile 2: two launcher fixes, and Game Mode measured (Grimm: "we should fix that")
+Test and numbers: docs/testing.md, "Game Mode in Path of Exile 2".
+- **Empty arguments at the end aren't learned.** Path of Exile 2's running process ends its arguments with an empty one that isn't in the command Steam logs for its own start. Only trailing ones are dropped; an empty argument between others can carry meaning. A profile that already has one is corrected the next time the game starts from Steam.
+- **"Working" needs Game Mode on for 5 s without a break** (was: the first moment it's on). `fullscreen_gaming_session_changed` went to 1 for 0.1 s before the game was fullscreen, so one look proves nothing. Step 4 turns green 5–10 s later than before; the menu line and the filled icon still follow the signal at once. "Broken" is unchanged: two looks in a row front, fullscreen and off. The rule is now `SessionCheck` (Core/LauncherHealth.swift), pure and unit-tested.
+- **Game Mode gave no measurable fps gain in Path of Exile 2** on an M5 MacBook Air (GPU-limited, little running in the background). Matches PLAN §3.2. Not tested: with other apps competing.
+- **Sleight will be released** (Grimm, after weighing it against the result above), and the README keeps opening with Game Mode. Rejected: leading with the mouse features (recommended). The README gets its own section after "What it does", "Tell me how it runs": Game Mode properly tested in one game, no fps change there, feedback wanted through Issues. It names only Path of Exile 2 (Grimm: Counter-Strike 2 wasn't really tested). Rejected: an FAQ answer, one line under the Game Mode feature.
+
+## 2026-12-21 · Phase 4c closed, 4d: v0.1.0 (Grimm)
+- **4c is complete** (Grimm). The launcher fixes above weren't tried in a game before the release (Grimm's call); unit tests cover them.
+- **v0.1.0 is tagged and released on GitHub while the repo is still private.** Grimm makes it public later. The Sleight Dev certificate is backed up (Grimm).
+- **CHANGELOG.md** follows Keep a Changelog, with a "Known limits" section added so the untested parts are said up front.

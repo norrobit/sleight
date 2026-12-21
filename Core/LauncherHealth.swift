@@ -46,6 +46,47 @@ enum LauncherHealth: Equatable, Sendable {
     }
 }
 
+/// Judges one launcher-started session from repeated looks at it. Pure, unit-tested.
+///
+/// - **Working** needs Game Mode on without a break for `steadyTime`. macOS can switch it on for a
+///   moment before the game is fullscreen (0.1 s for Path of Exile 2, docs/testing.md 2026-12-21),
+///   and that proves nothing.
+/// - **Broken** needs `offLooksToJudge` looks in a row with the game front, fullscreen and without
+///   Game Mode.
+struct SessionCheck: Equatable {
+    static let steadyTime: TimeInterval = 5
+    static let offLooksToJudge = 2
+
+    private(set) var onSince: Date?
+    private(set) var offLooks = 0
+    private(set) var foundWorking = false
+    /// No Game Mode while front and fullscreen; stays set for the rest of the session.
+    private(set) var noGameMode = false
+
+    /// Takes one look; returns a result only when this look settles one.
+    /// - Parameter frontAndFullscreen: only worked out while Game Mode is off (it reads every window).
+    mutating func look(gameModeOn: Bool, frontAndFullscreen: @autoclosure () -> Bool,
+                       now: Date) -> LauncherRecord.Result? {
+        guard gameModeOn else {
+            onSince = nil
+            guard !noGameMode, frontAndFullscreen() else {
+                offLooks = 0
+                return nil
+            }
+            offLooks += 1
+            guard offLooks >= Self.offLooksToJudge else { return nil }
+            noGameMode = true
+            return .broken
+        }
+        offLooks = 0
+        let since = onSince ?? now
+        onSince = since
+        guard !foundWorking, now.timeIntervalSince(since) >= Self.steadyTime else { return nil }
+        foundWorking = true
+        return .working
+    }
+}
+
 /// Whether a game's Game Mode setup is finished, so the Profiles window can show it as one line
 /// instead of the four steps (decision 4A-5). Finished means all four steps are green: notifications
 /// allowed, launch details learned, launcher made, launcher working. Anything grey or red brings the

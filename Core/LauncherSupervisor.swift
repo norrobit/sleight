@@ -4,8 +4,8 @@ import Observation
 /// Everything Sleight does around Game Mode launchers while it runs (2e):
 /// - **learns** a game's launch details from its normal run (N2) and hands them to AppModel;
 /// - keeps the **launcher bundles** in step with the profiles (K1), through LauncherMaker;
-/// - **checks** each launcher-started session: Game Mode on → working; front, fullscreen and
-///   still off at two looks in a row → broken (decisions after spikes 3 and 6);
+/// - **checks** each launcher-started session: Game Mode on for 5 s without a break → working;
+///   front, fullscreen and still off at two looks in a row → broken (SessionCheck);
 /// - reads the launchers' **reports** of stopped launches (WW2);
 /// - says what the **menu** and its icon show (A2, HH2) and which **notices** to post (N1, SS1).
 ///
@@ -17,11 +17,9 @@ final class LauncherSupervisor {
     struct Session: Equatable {
         var pid: pid_t
         var launcherBundleID: String
+        var check = SessionCheck()
         /// Judged broken this session: no Game Mode while front and fullscreen.
-        var noGameMode = false
-        var recordedWorking = false
-        /// Looks in a row that found it front, fullscreen and without Game Mode.
-        var offLooks = 0
+        var noGameMode: Bool { check.noGameMode }
     }
 
     /// One line in the menu (A2).
@@ -72,9 +70,8 @@ final class LauncherSupervisor {
     @ObservationIgnored private var learnedPIDs = Set<pid_t>()
     @ObservationIgnored private var learnTries: [pid_t: Int] = [:]
 
-    /// How often a running launcher game is looked at, and how many "off" looks make it broken.
+    /// How often a running launcher game is looked at (SessionCheck judges the looks).
     private static let checkInterval: TimeInterval = 5
-    private static let offLooksToJudge = 2
 
     init() {
         records = store.load()
@@ -285,21 +282,15 @@ final class LauncherSupervisor {
         gameModeOn = signal.isOn
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         for (pid, var session) in sessions {
-            if gameModeOn {
-                session.offLooks = 0
-                if !session.recordedWorking {
-                    session.recordedWorking = true
-                    record(session.launcherBundleID, .working, problem: nil, bottle: nil)
-                }
-            } else if !session.noGameMode, pid == front, FullscreenCheck.isFullscreen(pid: pid) {
-                session.offLooks += 1
-                Log.launcher.notice("Launcher game front and fullscreen without Game Mode (look \(session.offLooks))")
-                if session.offLooks >= Self.offLooksToJudge {
-                    session.noGameMode = true
-                    record(session.launcherBundleID, .broken, problem: .noGameMode, bottle: nil)
-                }
-            } else {
-                session.offLooks = 0
+            let offLooksBefore = session.check.offLooks
+            let result = session.check.look(gameModeOn: gameModeOn,
+                                            frontAndFullscreen: pid == front && FullscreenCheck.isFullscreen(pid: pid),
+                                            now: Date())
+            if session.check.offLooks > offLooksBefore {
+                Log.launcher.notice("Launcher game front and fullscreen without Game Mode (look \(session.check.offLooks))")
+            }
+            if let result {
+                record(session.launcherBundleID, result, problem: result == .broken ? .noGameMode : nil, bottle: nil)
             }
             if sessions[pid] != session { sessions[pid] = session }
         }

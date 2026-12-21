@@ -638,28 +638,56 @@ Rebuild and run Sleight from Xcode first.
 What only the Release build can show: the dmg, Gatekeeper's first launch, the permission carrying over to a differently built copy, and the Release helpers (watchdog, launcher).
 
 ### Build
-- [ ] Quit your running Sleight from its menu.
-- [ ] `bash tools/release.sh` ends with every line ✓, then the dmg's path and SHA-256. (It warns about uncommitted changes until 4c is committed; that's fine.)
-- [ ] To test Gatekeeper as a downloader would see it, mark the dmg as downloaded: `xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" build/release/Sleight-0.1.0.dmg`
+- [x] Quit your running Sleight from its menu.
+- [x] `bash tools/release.sh` ends with every line ✓, then the dmg's path and SHA-256. (It warns about uncommitted changes until 4c is committed; that's fine.)
+- [x] To test Gatekeeper as a downloader would see it, mark the dmg as downloaded: `xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" build/release/Sleight-0.1.0.dmg`
 
 ### The dmg
-- [ ] Opening it shows Sleight on the left and Applications on the right, large icons, on your main display.
-- [ ] Drag Sleight to Applications.
+- [x] Opening it shows Sleight on the left and Applications on the right, large icons, on your main display.
+- [x] Drag Sleight to Applications.
 
 ### First launch
-- [ ] Open Sleight from Applications: macOS refuses it ("can't check it for malicious software"). Click Done.
-- [ ] System Settings > Privacy & Security, Open Anyway next to Sleight, enter your password: it opens.
-- [ ] No permission window: Device Control and Data Access carries over from your own builds (same certificate). The README promises this for updates.
+- [x] Open Sleight from Applications: macOS refuses it ("can't check it for malicious software"). Click Done.
+- [x] System Settings > Privacy & Security, Open Anyway next to Sleight, enter your password: it opens.
+- [x] No permission window: Device Control and Data Access carries over from your own builds (same certificate). The README promises this for updates.
 
 ### Works as before
-- [ ] Wheel reversed, trackpad natural; smooth scrolling as you left it.
-- [ ] About window: V0.1.0.
-- [ ] CS2: Sleight rewrites the launcher once (its built-in launcher program changed). Start CS2 from it: Game Mode turns on, the menu bar icon fills, step 4 says Working.
-- [ ] With CS2 (or any app whose profile changes acceleration) in front, Force Quit Sleight in Activity Monitor: acceleration goes back to your setting within a second (the Release watchdog).
-- [ ] Quit Sleight normally: acceleration is your own setting.
+- [x] Wheel reversed, trackpad natural; smooth scrolling as you left it.
+- [x] About window: V0.1.0.
+- [x] CS2: Sleight rewrites the launcher once (its built-in launcher program changed). Start CS2 from it: Game Mode turns on, the menu bar icon fills, step 4 says Working.
+- [x] With CS2 (or any app whose profile changes acceleration) in front, Force Quit Sleight in Activity Monitor: acceleration goes back to your setting within a second (the Release watchdog).
+- [x] Quit Sleight normally: acceleration is your own setting.
 
 ### README
-- [ ] Read it on GitHub after it's pushed, in light and dark (GitHub's theme setting): the screenshots follow the theme, and the links (Releases, LICENSE, THIRD_PARTY_NOTICES, Wine bug) work.
+- [x] Read it on GitHub after it's pushed, in light and dark (GitHub's theme setting): the screenshots follow the theme, and the links (Releases, LICENSE, THIRD_PARTY_NOTICES, Wine bug) work.
 
 ### After the test
 - Two copies of Sleight now exist (Applications and your Xcode build). Keep one running; Launch at login opens whichever copy turned it on last.
+
+- Marked complete by Grimm on 2026-12-21, without a separate note per item. The dmg was rebuilt afterwards for v0.1.0, with the two launcher fixes below in it.
+
+## Game Mode in Path of Exile 2 (2026-12-21, performance)
+
+Grimm played the same area twice (Cemetery of the Eternals, same map seed), VSync and the frame limit off, on the built-in screen (1470 × 956), macOS 27.3, CrossOver 26.3 (D3DMetal): first from Steam, then from Sleight's launcher. Frame data: `metalperftrace collect` (macOS records it for every Metal app; no admin rights, nothing added to the game).
+
+- **The launcher works for a second game.** Learned from the Steam start, Steam app 2694490, no relaunch through Steam. `gamepolicyd`: "Game mode enabled", "Enabled DPS for SleightLauncher"; `console_mode_changed` = 1 without a break from 20:31:31 to the quit at 20:36:27. No Game Mode in the Steam session. Grimm saw macOS's Game Mode notification.
+- **No measurable gain in fps.** In the level, loading and the settings menu left out:
+
+  | | Steam (273 s) | Launcher, Game Mode (242 s) |
+  |---|---|---|
+  | Average fps | 95.1 | 92.7 |
+  | Lowest 5% of seconds, fps | 76.3 | 80.0 |
+  | Frame time spread | 1.49 ms | 2.07 ms |
+  | Seconds with a frame over 33 ms | 0 | 3 |
+  | GPU time per frame | 10.45 ms | 10.72 ms |
+
+  The difference (−2.4 fps, 95% range −6.1 to +2.3) is within normal variation. The GPU was busy for practically the whole frame in both, and Game Mode can't make it faster.
+- Limits: one short run each, moving freely, nothing heavy in the background. It doesn't show what Game Mode does when other apps compete for the CPU or GPU.
+- Found and fixed (docs/decisions.md, 2026-12-21):
+  - The learned arguments ended with an empty one (`["--nopatch", ""]`), passed on to the game. No visible effect.
+  - At 20:31:09 the Game Mode signal went on for 0.1 s, before the game was fullscreen, and Sleight recorded "working" from that.
+- 185 unit tests pass (5 new: the empty argument, and judging a session).
+
+Not checked in the game itself: skipped by Grimm ("the fixes are fine, no need for testing now"). Unit tests cover both. If a launcher's state ever looks wrong, start here:
+- [ ] Start Path of Exile 2 from Steam once: `config.json`'s launcher block reads `"arguments": ["--nopatch"]`.
+- [ ] Start it from the launcher: the menu says "Game Mode On" as before, and `launchers.json` gets a new "working" date about 5–10 s after the game is fullscreen, not before.

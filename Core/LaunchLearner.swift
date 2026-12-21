@@ -21,10 +21,19 @@ enum LaunchLearner {
               let (prefix, windowsFolder) = WindowsPath.split(macPath: workingFolder) else { return nil }
         var details = LaunchDetails(bottle: WindowsPath.bottleName(prefix: prefix),
                                     exe: exe,
-                                    arguments: Array(arguments.dropFirst()),
+                                    arguments: withoutTrailingEmpty(Array(arguments.dropFirst())),
                                     workingFolder: windowsFolder)
         details.steamAppID = steamAppID(for: details, prefix: prefix, readFile: readFile, listFolder: listFolder)
         return details
+    }
+
+    /// Path of Exile 2's `argv` ends with an empty argument that isn't in the command Steam starts
+    /// it with (docs/testing.md, 2026-12-21); passed on, the launcher would start the game a little
+    /// differently than Steam does. Only at the end: an empty argument between others can mean something.
+    static func withoutTrailingEmpty(_ arguments: [String]) -> [String] {
+        var kept = arguments
+        while kept.last?.isEmpty == true { kept.removeLast() }
+        return kept
     }
 
     /// A Steam game's app ID: `steam_appid.txt` beside the exe if the game ships one (CS2 does),

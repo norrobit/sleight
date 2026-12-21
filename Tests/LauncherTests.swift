@@ -121,6 +121,16 @@ struct LaunchLearnerTests {
         #expect(details.steamAppID == "730")
     }
 
+    /// Path of Exile 2: the running game's arguments end with an empty one Steam didn't give it.
+    @Test func emptyArgumentsAtTheEndAreDropped() throws {
+        let details = try #require(LaunchLearner.details(
+            arguments: [cs2Exe, "--nopatch", ""], workingFolder: cs2Root,
+            readFile: { _ in nil }, listFolder: { _ in [] }))
+        #expect(details.arguments == ["--nopatch"])
+        #expect(LaunchLearner.withoutTrailingEmpty(["-name", "", "-high", "", ""]) == ["-name", "", "-high"])
+        #expect(LaunchLearner.withoutTrailingEmpty([""]) == [])
+    }
+
     @Test func gameOutsideSteam() throws {
         let exe = #"C:\Program Files\Dark Souls III\Game\DarkSoulsIII.exe"#
         let folder = "/b/Dark Souls III/drive_c/Program Files/Dark Souls III/Game"
@@ -369,6 +379,46 @@ struct LauncherTextTests {
         #expect(LauncherText.turnOffTitle(profile: "Counter-Strike 2") == "Turn off Game Mode for Counter-Strike 2?")
         #expect(LauncherText.launcherToTrash(profile: "Counter-Strike 2")
                 == "Its launcher, “Counter-Strike 2 (Game Mode)”, will be moved to the Trash.")
+    }
+}
+
+@Suite("Judging a launcher session")
+struct SessionCheckTests {
+    private let start = Date(timeIntervalSince1970: 1_000)
+    private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
+
+    /// Path of Exile 2, 2026-12-21: on for 0.1 s before fullscreen, off, then on for good.
+    @Test func aShortBlipIsNotWorking() {
+        var check = SessionCheck()
+        #expect(check.look(gameModeOn: true, frontAndFullscreen: false, now: at(0)) == nil)
+        #expect(check.look(gameModeOn: false, frontAndFullscreen: false, now: at(0.1)) == nil)
+        #expect(check.look(gameModeOn: true, frontAndFullscreen: true, now: at(21.7)) == nil)
+        #expect(check.look(gameModeOn: true, frontAndFullscreen: true, now: at(25)) == nil)
+        #expect(check.look(gameModeOn: true, frontAndFullscreen: true, now: at(26.7)) == .working)
+    }
+
+    @Test func workingIsReportedOnce() {
+        var check = SessionCheck()
+        _ = check.look(gameModeOn: true, frontAndFullscreen: true, now: at(0))
+        #expect(check.look(gameModeOn: true, frontAndFullscreen: true, now: at(5)) == .working)
+        #expect(check.look(gameModeOn: true, frontAndFullscreen: true, now: at(10)) == nil)
+    }
+
+    @Test func brokenNeedsTwoOffLooksInARow() {
+        var check = SessionCheck()
+        #expect(check.look(gameModeOn: false, frontAndFullscreen: true, now: at(0)) == nil)
+        #expect(check.look(gameModeOn: false, frontAndFullscreen: false, now: at(5)) == nil)   // left the front
+        #expect(check.look(gameModeOn: false, frontAndFullscreen: true, now: at(10)) == nil)
+        #expect(check.look(gameModeOn: false, frontAndFullscreen: true, now: at(15)) == .broken)
+        #expect(check.noGameMode)
+    }
+
+    @Test func offInTheBackgroundIsNeverBroken() {
+        var check = SessionCheck()
+        for n in 0..<5 {
+            #expect(check.look(gameModeOn: false, frontAndFullscreen: false, now: at(Double(n) * 5)) == nil)
+        }
+        #expect(!check.noGameMode)
     }
 }
 
