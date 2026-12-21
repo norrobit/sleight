@@ -1105,3 +1105,8 @@ End-to-end runs with copies of the app and a local server. Checklist and results
 
 ## 2026-12-21 · The repo is public (Grimm)
 - Made public after v0.2.0, with the update key backed up. Before that, the whole history was searched for keys, tokens, real names and private addresses: none. Checked signed out: pages, README links, pictures in both themes, the dmg and `appcast.xml`.
+
+## 2026-12-21 · The GitHub account is now eyeofgrimm (Grimm)
+- **0.2.1 only moves the addresses:** the update feed, the Source code link in About, the release script, README and CHANGELOG.
+- **0.2.0 has the previous address built in** and finds updates through GitHub's redirect. The redirect ends if anyone, Grimm included, makes a repo called `sleight` under the previous name, so never make one, and never delete and remake this repo. If it does end, 0.2.0 copies have to be updated by hand. A stranger's feed would still be refused, because it has to be signed with the update key.
+- **The history was rewritten** so it carries only the current name: author emails, links in files, and the commit IDs quoted in the docs. Dates, messages and code are otherwise unchanged. Rejected: a fresh repo without the old commits, which would end the redirect.

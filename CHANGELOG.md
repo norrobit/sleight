@@ -2,6 +2,12 @@
 
 All notable changes to Sleight are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-21
+
+### Changed
+
+- Sleight's GitHub page has a new address, github.com/eyeofgrimm/sleight. Checking for updates and the Source code link in About now use it.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added
@@ -28,5 +34,6 @@ The first release.
 - Not notarized, so macOS asks you to confirm the first launch. The [README](README.md#install) has the steps.
 - Game Mode has only been properly tested in one game, Path of Exile 2, where the fps stayed the same. Perhaps in other games the difference will be visible.
 
+[0.2.1]: https://github.com/eyeofgrimm/sleight/releases/tag/v0.2.1
 [0.2.0]: https://github.com/eyeofgrimm/sleight/releases/tag/v0.2.0
 [0.1.0]: https://github.com/eyeofgrimm/sleight/releases/tag/v0.1.0
