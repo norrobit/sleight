@@ -1102,3 +1102,6 @@ End-to-end runs with copies of the app and a local server. Checklist and results
 - **A check sends no language.** macOS adds the user's preferred languages to every web request, but the question window says only the version number is sent. Sleight now always sends "en". Seen on the server: `Sleight/0.1.0 Sparkle/2.11.0` and `en`, nothing else about the user.
 - **The release script refuses** a version that's already released, a build number that didn't go up, a version missing from CHANGELOG.md, an empty key or one that isn't in the keychain, a wrong feed address, and Sparkle parts not signed like the app. It then writes the signed `appcast.xml`, with that CHANGELOG section as the notes in the update window. The list only holds the newest version.
 - **THIRD_PARTY_NOTICES.md is now also inside the app:** Sparkle's licences ask for their text to come with every copy.
+
+## 2026-12-21 · The repo is public (Grimm)
+- Made public after v0.2.0, with the update key backed up. Before that, the whole history was searched for keys, tokens, real names and private addresses: none. Checked signed out: pages, README links, pictures in both themes, the dmg and `appcast.xml`.
