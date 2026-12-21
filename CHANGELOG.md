@@ -2,6 +2,13 @@
 
 All notable changes to Sleight are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-21
+
+### Added
+
+- Sleight can update itself. It asks once whether it may check for new versions, once a day. When there's one, the menu bar icon gets a red dot and the menu a line. Nothing is installed until you click.
+- Settings has a switch for the daily check, and Check Now.
+
 ## [0.1.0] - 2026-12-21
 
 The first release.
@@ -21,4 +28,5 @@ The first release.
 - Not notarized, so macOS asks you to confirm the first launch. The [README](README.md#install) has the steps.
 - Game Mode has only been properly tested in one game, Path of Exile 2, where the fps stayed the same. Perhaps in other games the difference will be visible.
 
+[0.2.0]: https://github.com/eyeofgrimm/sleight/releases/tag/v0.2.0
 [0.1.0]: https://github.com/eyeofgrimm/sleight/releases/tag/v0.1.0

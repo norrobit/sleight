@@ -9,10 +9,12 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController {
     private let model: AppModel
+    private let updates: Updates
     private var window: NSWindow?
 
-    init(model: AppModel) {
+    init(model: AppModel, updates: Updates) {
         self.model = model
+        self.updates = updates
     }
 
     func show() {
@@ -22,7 +24,7 @@ final class SettingsWindowController {
         if !window.isVisible {
             // Opening (not just bringing forward): a fresh view, so the smooth-scrolling preview
             // starts at Line 1 again (3c).
-            hosting?.rootView = SettingsView(model: model)
+            hosting?.rootView = SettingsView(model: model, updates: updates)
         }
         WindowPresenter.bringToFront(window)
     }
@@ -30,7 +32,7 @@ final class SettingsWindowController {
     private var hosting: NSHostingController<SettingsView>?
 
     private func makeWindow() -> NSWindow {
-        let hosting = NSHostingController(rootView: SettingsView(model: model))
+        let hosting = NSHostingController(rootView: SettingsView(model: model, updates: updates))
         self.hosting = hosting
         hosting.sizingOptions = .preferredContentSize   // the window follows the view's size
         let window = NSWindow(contentViewController: hosting)

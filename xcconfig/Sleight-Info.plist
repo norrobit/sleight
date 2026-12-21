@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Sparkle's settings (docs/decisions.md, "Automatic updates"). Xcode adds the rest of Info.plist
+     from the build settings. -->
+<plist version="1.0">
+<dict>
+	<!-- Where the list of versions is, and the key every update must be signed with (Base.xcconfig). -->
+	<key>SUFeedURL</key>
+	<string>$(SLEIGHT_FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SLEIGHT_UPDATE_KEY)</string>
+	<!-- Off until the user says yes. Set here so Sparkle never asks: Sleight's own window does (U3). -->
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<!-- No "install automatically" choice in Sparkle's window: installing is always a click (U2). -->
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<!-- Once a day, in seconds. -->
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<!-- Check the signature before opening a download, and refuse an unsigned list of versions. -->
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<!-- The list must name Sleight, so another app's list signed with the same key is refused. -->
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+</dict>
+</plist>

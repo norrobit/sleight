@@ -24,7 +24,7 @@ This is off until you switch it on in Settings.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
-  <img alt="Sleight's Settings window. Reverse mouse wheel and Smooth scrolling are on. Below them are the Soft, Standard and Far choices, sliders for step and speed, and a list to try the scrolling in." src="docs/images/settings-light.png" width="440">
+  <img alt="Sleight's Settings window. Reverse mouse wheel and Smooth scrolling are on. Below them are the Soft, Standard and Far choices, sliders for step and speed, and a list to try the scrolling in. At the bottom are launch at login, the permission and updates." src="docs/images/settings-light.png" width="440">
 </picture>
 
 ### Uses different mouse settings in different apps
@@ -77,7 +77,6 @@ macOS is still looking at the program it recognised in step 1, but now that prog
 
 - **It has had very little testing:** one person, one Mac, one mouse, macOS 27. It's built to run on macOS 14 and later, but older versions haven't been tried and some things may not work there.
 - **Apple hasn't checked it.** macOS will warn you the first time you open it. See [Install](#install).
-- **It doesn't update itself.** New versions appear on the [Releases](../../releases) page.
 - **It's only in English.**
 
 If you try it, [tell me how it went](../../issues): which game or mouse, which Mac, and what changed. "Nothing changed" is useful too.
@@ -105,7 +104,7 @@ To open it anyway:
 2. Open System Settings > Privacy & Security and scroll down to Security.
 3. Click Open Anyway next to Sleight, then enter your password. The button goes away about an hour after you tried to open the app. If it's gone, open Sleight again.
 
-You do this once for each version you download. Sleight then asks for a permission, explained [below](#permissions-and-changes).
+You do this once for each version you download yourself. Updates that Sleight installs don't need it. Sleight then asks for a permission, explained [below](#permissions-and-changes).
 
 Sleight has no Dock icon and no main window. Look for the mouse in the menu bar.
 
@@ -133,7 +132,9 @@ The launcher opens Steam first if the game needs it. While Game Mode is on, the 
 
 **Privacy**
 
-Sleight doesn't connect to the internet and doesn't collect anything. Your settings stay in a file on your Mac.
+Sleight doesn't collect anything. Your settings stay in a file on your Mac.
+
+It connects to the internet for one thing: updates. The second time you open it, it asks whether it may check for them. If you say yes, it asks GitHub once a day if there's a new version. If you say no, it only checks when you click Check Now in Settings. A check sends Sleight's version number, and GitHub sees your IP address, as any website does.
 
 ## Questions
 
@@ -146,6 +147,12 @@ If the picture itself stutters, Sleight can't fix that. One known cause was a [b
 **Why does Game Mode need a launcher? Can't Sleight just switch it on?**
 
 Apple doesn't give apps a way to do that. A developer tool in Xcode can force Game Mode on, but it does it for the whole Mac, and the game itself still isn't treated as a game. With the launcher it is.
+
+**How do I update it?**
+
+When there's a new version, the mouse in the menu bar gets a red dot, and the menu gets a line that opens the update. You see what changed, then choose to install it, skip it or be reminded later. Nothing is installed until you click.
+
+If you didn't let Sleight check, click Check Now in Settings, or look at the [Releases](../../releases) page.
 
 **Will I have to give permission again after an update?**
 
@@ -160,11 +167,12 @@ You shouldn't have to. macOS ties the permission to the app's signature, and rel
    - `~/Applications/Sleight` (the launchers)
    - `~/Library/Application Support/Sleight` (your settings)
    - `~/Library/Preferences/com.eyeofgrimm.sleight.plist` (window positions and other small things macOS remembers)
+   - `~/Library/Caches/com.eyeofgrimm.sleight` and `~/Library/HTTPStorages/com.eyeofgrimm.sleight` (left by checking for updates)
 5. In System Settings > Privacy & Security, remove Sleight from the Accessibility list (Device Control and Data Access on macOS 27).
 
 ## Build it yourself
 
-You need Xcode.
+You need Xcode. The first build downloads [Sparkle](https://sparkle-project.org), which Sleight uses for updates.
 
 ```bash
 git clone https://github.com/eyeofgrimm/sleight.git
@@ -176,6 +184,8 @@ open build/Build/Products/Release
 The last line opens the folder with Sleight in it. Drag it to Applications.
 
 macOS doesn't show the first-time warning for an app you built yourself. But each time you rebuild it, you have to remove Sleight from the Accessibility list and allow it again.
+
+If you change the code, also empty `SLEIGHT_UPDATE_KEY` in `xcconfig/Base.xcconfig`. Otherwise your copy will offer to replace itself with my next release.
 
 How it works and why it's built this way is written down in [PLAN.md](PLAN.md) and [docs/decisions.md](docs/decisions.md).
 

@@ -25,5 +25,12 @@ ARCHS = arm64
 // one, and a self-signed certificate never looks like one. Debug keeps it for Xcode's debugger.
 CODE_SIGN_INJECT_BASE_ENTITLEMENTS[config=Release] = NO
 
+// Automatic updates (docs/decisions.md, "Automatic updates"), put into Info.plist.
+// The feed is a file attached to each GitHub release; "latest" always leads to the newest one.
+// "/$()/" is "//": xcconfig would read a plain "//" as the start of a comment.
+SLEIGHT_FEED_URL = https:/$()/github.com/eyeofgrimm/sleight/releases/latest/download/appcast.xml
+// The public half of Grimm's update key (docs/signing.md). Empty: updates show as unavailable.
+SLEIGHT_UPDATE_KEY = +6D0cKTgGJGQmKX+KvgH/0F70/vVKQHg83n+vKBUEWc=
+
 // Optional: present only on machines that have the certificate. The "?" makes it optional.
 #include? "Local.xcconfig"

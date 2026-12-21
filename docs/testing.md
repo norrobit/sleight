@@ -691,3 +691,24 @@ Grimm played the same area twice (Cemetery of the Eternals, same map seed), VSyn
 Not checked in the game itself: skipped by Grimm ("the fixes are fine, no need for testing now"). Unit tests cover both. If a launcher's state ever looks wrong, start here:
 - [ ] Start Path of Exile 2 from Steam once: `config.json`'s launcher block reads `"arguments": ["--nopatch"]`.
 - [ ] Start it from the launcher: the menu says "Game Mode On" as before, and `launchers.json` gets a new "working" date about 5–10 s after the game is fullscreen, not before.
+
+## Phase 4e — Automatic updates (decisions U1 … U5)
+
+### Scripted (Claude, 2026-12-21)
+Copies of the app with their own bundle ID, config and a test key, updating from a local server. Scripts: `spikes/sparkle-update/e2e/` (local only).
+- [x] First launch: no question. Second launch: the question. After Don't Check: no question again, no daily check.
+- [x] Check Daily: the next check finds 0.2.0 and opens nothing. The menu line and the red dot appear, and are still there after a restart.
+- [x] The menu line opens Sparkle's window. Remind Me Later keeps the line and dot. Skip This Version removes them, and the next daily check stays quiet.
+- [x] Check Now in Settings: "Up to date", "Couldn't check" (list missing, or signed for another app), "Couldn't connect" (offline), and it opens the window for a new version, also a skipped one, with daily checks on or off.
+- [x] Install and Relaunch: 0.1.0 becomes 0.2.0, the signature is valid, the line and dot are gone.
+- [x] 0.2.0 skipped, then installed by hand: Settings no longer says it was skipped.
+- [x] A check sends the version number and "en", nothing else about the user.
+- [x] `tools/release.sh`, in a scratch copy with the test key: refuses a released version, a build number that didn't go up, a missing CHANGELOG section and an empty key. The full run makes the dmg and `appcast.xml`, and the test app accepts that list and shows its notes (its Sleight name swapped for the test app's, signed again).
+- [x] 0.1.0 and a 0.2.0 build have the same designated requirement (bundle ID and certificate), which is what macOS ties the Accessibility permission to.
+
+### To do with real releases (Grimm)
+0.1.0 has no updater, so the first real update is the one after 0.2.0.
+- [ ] 0.2.0 installed from its dmg: Check Now says "Up to date" (needs the public repo).
+- [ ] The first update after 0.2.0, through Sleight: no first-launch warning from macOS, and the Accessibility permission carries over.
+- [ ] With a profile holding acceleration off, click Install and Relaunch: your own setting is back, then the profile applies again.
+- [ ] Settings with smooth scrolling on is 703 points tall now (it was 604). On a small or enlarged screen, everything can still be reached.

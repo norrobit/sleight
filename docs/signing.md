@@ -73,6 +73,26 @@ codesign -dv --verbose=2 "$(xcodebuild -scheme Sleight -showBuildSettings 2>/dev
 
 Expect `Authority=Sleight Dev` and the `runtime` flag (hardened runtime). Ad-hoc builds show `Signature=adhoc` and no `runtime` flag: Xcode leaves hardened runtime out when signing ad-hoc.
 
+## The update key
+
+Sleight only installs an update signed with this key (docs/decisions.md, "Automatic updates"). It's separate from the certificate and matters more: **whoever has it can put any program on every Mac that runs Sleight.** If it's lost, no installed copy can be updated again; everyone has to download the next version by hand.
+
+The private half lives in Grimm's login keychain, the public half in `xcconfig/Base.xcconfig` (`SLEIGHT_UPDATE_KEY`), which is safe to publish. With `SLEIGHT_UPDATE_KEY` empty, updates show as unavailable and `tools/release.sh` refuses to make a release.
+
+Sparkle's tools come with the package, in `SourcePackages/artifacts/sparkle/Sparkle/bin` inside the build folder.
+
+1. **Make it, once:** `generate_keys`. It saves the private half in the keychain and prints the public half. Run again, it shows the same key and changes nothing.
+2. **Back it up:** `generate_keys -x sleight-update-key.txt` writes the private half to a file. Put its contents in the password manager, next to the certificate's `.p12`, and delete the file. Never commit it.
+3. **On another Mac:** `generate_keys -f sleight-update-key.txt`, then delete the file.
+
+If macOS asks whether `generate_keys` or `sign_update` may use the key, enter your password and choose **Always Allow**.
+
+One key can sign the updates of several apps. Sleight refuses a list of versions that doesn't name Sleight (`SURequireFeedBundleIdentifier`), so another app's list can't be passed off as its own.
+
 ## Releases (Phase 4)
 
 Signed with the same certificate, not notarized. The README explains the Gatekeeper first-launch step (System Settings → Privacy & Security → Open Anyway) and why.
+
+1. Raise `MARKETING_VERSION` (what people read) and `CURRENT_PROJECT_VERSION` (what Sparkle compares) for every target, and give the version its own section in `CHANGELOG.md`. That section is what people see in the update window.
+2. Commit, then `bash tools/release.sh`. It checks everything above and writes the dmg and `appcast.xml`, the signed list of versions.
+3. Make a GitHub release tagged `v<version>` with **both files** attached, not as a draft or pre-release. Installed copies read `appcast.xml` from whichever release is the latest, so a release without it breaks checking until it's added.

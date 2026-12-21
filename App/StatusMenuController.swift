@@ -2,6 +2,7 @@ import AppKit
 
 /// The menu bar icon and its menu (decided 2026-12-14, changed 2026-12-15):
 ///   [status line, only when something's wrong]
+///   [Update Available: ‹version›…, while a new version is waiting (U4)]
 ///   [Game Mode On / Not Working / Off: ‹profile›, with a second line, while a Game Mode game runs (2e, A2, M3)]
 ///   [Profile: ‹name›, only while a profile is in control (2b, decision E1), and no Game Mode
 ///    line names it already (4A-7)]
@@ -14,10 +15,12 @@ import AppKit
 /// Reverse Mouse Wheel and Pointer Acceleration left the menu (Grimm, 2026-12-15): settings live
 /// in Settings and the profiles, and the menu shows state. The menu is rebuilt each time it opens
 /// (`menuNeedsUpdate`), so it always shows the current state without having to observe anything.
-/// The icon is filled while a launcher-started game has Game Mode on (HH2).
+/// The icon is filled while a launcher-started game has Game Mode on (HH2), and has a red dot
+/// while an update is waiting (U4).
 @MainActor
 final class StatusMenuController: NSObject, NSMenuDelegate {
     private let model: AppModel
+    private let updates: Updates
     private let openSettings: () -> Void
     private let openProfiles: () -> Void
     private let openOnboarding: () -> Void
@@ -25,13 +28,15 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let openProfile: (String) -> Void
     private let statusItem: NSStatusItem
     private let menu = NSMenu()
+    private var updateDot: UpdateDotView?
     /// The Game Mode lines in the open menu, kept to recolour them on highlight.
     private var gameItems: [(item: NSMenuItem, line: LauncherSupervisor.MenuLine)] = []
 
-    init(model: AppModel, openSettings: @escaping () -> Void, openProfiles: @escaping () -> Void,
+    init(model: AppModel, updates: Updates, openSettings: @escaping () -> Void, openProfiles: @escaping () -> Void,
          openOnboarding: @escaping () -> Void, openAbout: @escaping () -> Void,
          openProfile: @escaping (_ exe: String) -> Void) {
         self.model = model
+        self.updates = updates
         self.openSettings = openSettings
         self.openProfiles = openProfiles
         self.openOnboarding = openOnboarding
@@ -42,6 +47,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         setIcon()
         model.launchers.onIconChange = { [weak self] in self?.setIcon() }
+        updates.onChange = { [weak self] in self?.setIcon() }
         menu.delegate = self
         menu.autoenablesItems = false
         statusItem.menu = menu
@@ -51,7 +57,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
 
         let gameLines = gameModeLines()
-        let topLines = [statusLine()].compactMap { $0 } + gameLines + [profileLine()].compactMap { $0 }
+        let topLines = [statusLine(), updateLine()].compactMap { $0 } + gameLines + [profileLine()].compactMap { $0 }
         topLines.forEach(menu.addItem)
         if !topLines.isEmpty { menu.addItem(.separator()) }
 
@@ -85,6 +91,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             line.isEnabled = false
             return line
         }
+    }
+
+    /// Clicking it opens Sparkle's update window (U4).
+    private func updateLine() -> NSMenuItem? {
+        updates.availableVersion.map { item(UpdateText.menuTitle(version: $0), #selector(showUpdate)) }
     }
 
     /// Decision A2: while a Game Mode game runs, a clickable line names its state, with a short
@@ -143,9 +154,19 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     // MARK: - Icon
 
     /// The mouse with its axis (decision 4B-3, MenuBarIcon), filled while a launcher-started game
-    /// has Game Mode on (decision HH2).
+    /// has Game Mode on (decision HH2), with a red dot while an update is waiting (U4).
     private func setIcon() {
-        statusItem.button?.image = MenuBarIcon.image(gameModeOn: model.launchers.iconFilled)
+        guard let button = statusItem.button else { return }
+        let updateWaiting = updates.availableVersion != nil
+        button.image = MenuBarIcon.image(gameModeOn: model.launchers.iconFilled, updateWaiting: updateWaiting)
+        if updateWaiting, updateDot == nil {
+            let dot = UpdateDotView(in: button)
+            button.addSubview(dot)
+            updateDot = dot
+        } else if !updateWaiting {
+            updateDot?.removeFromSuperview()
+            updateDot = nil
+        }
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -159,6 +180,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     @objc private func showGameProfile(_ sender: NSMenuItem) {
         guard let exe = sender.representedObject as? String else { return }
         openProfile(exe)
+    }
+
+    @objc private func showUpdate() {
+        updates.showUpdate()
     }
 
     @objc private func showSettings() {

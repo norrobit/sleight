@@ -10,13 +10,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboardingWindow: OnboardingWindowController?
     private let aboutWindow = AboutWindowController()
     private var notices: LauncherNotices?
+    private let updates = Updates()
+    private var updateQuestion: UpdateQuestionWindowController?
     private var signalSources: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenu()
         installQuitSignals()
         let model = AppModel()
-        let settingsWindow = SettingsWindowController(model: model)
+        let settingsWindow = SettingsWindowController(model: model, updates: updates)
         let profilesWindow = ProfilesWindowController(model: model, notifications: NotificationPermission())
         let onboardingWindow = OnboardingWindowController(model: model)
         // A game's profile, opened from its menu line or a notice (2e, A2 and N1).
@@ -32,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.launchers.onNotice = { notices.post($0) }
         statusMenu = StatusMenuController(
             model: model,
+            updates: updates,
             openSettings: { settingsWindow.show() },
             openProfiles: { profilesWindow.show() },
             openOnboarding: { onboardingWindow.show() },
@@ -50,6 +53,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if model.supervisor.health == .needsPermission {
             onboardingWindow.show()
         }
+
+        updates.start()
+        askAboutUpdatesSoon()
+    }
+
+    /// "Let Sleight check for updates?" (U3), a few seconds after launch. The wait lets a game's
+    /// launcher that just started Sleight show up, so the question never lands on a game.
+    /// If this isn't the moment, the next launch tries again.
+    private func askAboutUpdatesSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let model = self.model,
+                      self.updates.shouldAsk(permissionGranted: model.supervisor.health == .running,
+                                             gameRunning: self.isGameRunning(model)) else { return }
+                let question = UpdateQuestionWindowController(updates: self.updates)
+                self.updateQuestion = question
+                question.show()
+            }
+        }
+    }
+
+    /// A launcher or its game, a Game Mode profile's game started from Steam, or anything
+    /// fullscreen in front (a game without a profile looks no different).
+    private func isGameRunning(_ model: AppModel) -> Bool {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        return NSWorkspace.shared.runningApplications.contains { LauncherIdentity.isLauncher(bundleID: $0.bundleIdentifier) }
+            || !model.launchers.menuLines.isEmpty
+            || front.map { FullscreenCheck.isFullscreen(pid: $0) } ?? false
     }
 
     /// A main menu that is never shown, only there for its keyboard shortcut.

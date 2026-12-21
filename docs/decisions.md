@@ -1067,3 +1067,38 @@ Test and numbers: docs/testing.md, "Game Mode in Path of Exile 2".
 ## 2026-12-21 · Copyright line (Grimm)
 - **"Copyright © 2026 Grimm." opens the README's License section.** Nothing named the copyright holder before. It's a legal notice, so it stands beside the README's "no By Grimm" rule.
 - **"Version 3 or later" isn't added** (Grimm: only if it becomes necessary). The licence stays stated as GPL-3.0.
+
+## 2026-12-21 · Automatic updates, before going public (Grimm)
+Why before: a copy without an updater has to be updated by hand once.
+- **U1 · Sparkle 2** (MIT, the first dependency). Why: it already handles failed downloads, bad files and swapping the app safely, and a broken updater can't be fixed by an update. Cost: library validation has to be off (`com.apple.security.cs.disable-library-validation`), because a self-signed certificate has no Team ID. Rejected: our own updater; only a link to the new version. A paid Apple account would avoid that cost, but an individual one puts the legal name in the certificate.
+- **U2 · Sleight checks daily; the user clicks to install.** It never restarts by itself. Rejected: installing silently at quit.
+- **U3 · It asks once, on the second launch, whether it may check.** Rejected: on from the start.
+- **U4 · A new version shows as a line at the top of the menu and a small dot on the menu bar icon.** Nothing pops up. Rejected: the line alone; a notification.
+- **U5 · Settings holds both "Check for updates automatically" and Check Now.** The menu has no "Check for Updates…". The menu only shows the update line.
+
+**Spike (`spikes/sparkle-update/`), Sparkle 2.11.0, macOS 27.** A throwaway app signed `Sleight Dev` with hardened runtime, updated from a local server.
+- Without the entitlement the app doesn't start: dyld, "different Team IDs". With it, it does.
+- **1.0 updated itself to 2.0 and reopened,** from the spike folder and from `/Applications`: no prompt in either, no quarantine flag on the new app, signature valid. The dmg on the server carried a quarantine flag, but a flag isn't sent over HTTP, so what this shows is that Sparkle's own download ends up unflagged. Install to relaunch took under a second.
+- **The old copy quit normally** (`applicationWillTerminate` ran), so StateGuard's restore at quit applies to updates too.
+- **Refused:** a dmg changed after signing, and an update feed changed after signing (`SUVerifyUpdateBeforeExtraction` and `SURequireSignedFeed` on). With no server, the check fails with an error and nothing changes.
+- **Accepted: an ad hoc build signed with the right update key.** The EdDSA key alone decides what gets installed, not the certificate. So that key is as sensitive as the certificate, and `tools/release.sh`'s refusal of ad hoc builds matters more: such an update would also lose the Accessibility permission.
+- **Not tested yet:** that the Accessibility permission survives an update. Expected, since both versions have the same designated requirement (bundle ID and certificate). To check on a real Sleight build.
+
+### 2026-12-21 · Automatic updates: how it looks (Grimm, from the mockups)
+- **The dot is red.** Rejected: the menu bar's own colour (recommended: 4B-3 keeps colour out of the icon). It's the one exception to 4B-3.
+- **Settings: updates are their own group, at the bottom.** Rejected: its own group above "Launch at login"; inside the last group.
+- **The update window is Sparkle's own.** Rejected: one in Sleight's style (recommended).
+- **The first question is Sleight's own window.** Rejected: Sparkle's, which names a menu item Sleight doesn't have and offers automatic installs.
+- **Behaviour (shown with the mockups, not objected to):** the line and dot stay until that version is installed or skipped. Check Now answers under the version number and still offers a skipped version. The question waits for the permission, never appears while a game runs, and closing it counts as Don't Check.
+- **Sparkle comes in as a Swift package, pinned to exactly 2.11.0.** `tools/sign_sparkle.sh` signs its helper programs with Sleight's certificate and removes its XPC services, which only sandboxed apps need.
+- **The feed is `appcast.xml`, attached to each GitHub release** (`releases/latest/download/`), so a version and its feed entry are published together. It can't be reached while the repo is private.
+
+### 2026-12-21 · Automatic updates: found while testing
+End-to-end runs with copies of the app and a local server. Checklist and results: docs/testing.md, Phase 4e.
+- **Sparkle ignores requests for a moment after every check,** while it plans the next daily one, without any error. With daily checks on, Check Now found an update and no window opened. `Updates.whenReady` now waits for `canCheckForUpdates`. Rejected: trying again after a fixed delay.
+- **Check Now offers a skipped version** as decided, now by looking for the skipped build in the list itself: Sparkle's answer to a quiet check doesn't mention it.
+- **"You skipped 0.2.0" disappears once that version or a newer one is installed,** also by hand from a dmg.
+- **`SURequireFeedBundleIdentifier` is on:** the list of versions must name Sleight. One update key can serve several Grimm apps, and without this another app's list, signed with the same key, would be accepted. Tried: such a list is refused.
+- **A check sends no language.** macOS adds the user's preferred languages to every web request, but the question window says only the version number is sent. Sleight now always sends "en". Seen on the server: `Sleight/0.1.0 Sparkle/2.11.0` and `en`, nothing else about the user.
+- **The release script refuses** a version that's already released, a build number that didn't go up, a version missing from CHANGELOG.md, an empty key or one that isn't in the keychain, a wrong feed address, and Sparkle parts not signed like the app. It then writes the signed `appcast.xml`, with that CHANGELOG section as the notes in the update window. The list only holds the newest version.
+- **THIRD_PARTY_NOTICES.md is now also inside the app:** Sparkle's licences ask for their text to come with every copy.

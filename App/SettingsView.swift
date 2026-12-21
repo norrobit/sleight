@@ -7,9 +7,11 @@ import SwiftUI
 /// 2e adds pointer acceleration as a read-only line: macOS's value, set in System Settings or per
 /// profile, never by a Sleight-wide setting (Grimm, 2026-12-15).
 /// 4a: launch at login and the permission share one group with no header (decision 4A-3).
+/// Updates have their own group at the bottom (U5).
 /// Native grouped form, no custom styling: a clean Mac utility first.
 struct SettingsView: View {
     @Bindable var model: AppModel
+    let updates: Updates
 
     var body: some View {
         Form {
@@ -50,6 +52,8 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            UpdatesSection(updates: updates)
         }
         .formStyle(.grouped)
         .frame(width: 440)
@@ -76,6 +80,29 @@ struct SettingsView: View {
         case .needsPermission: "Not granted"
         case .tapUnavailable: "Granted, but scroll handling couldn't start"
         }
+    }
+}
+
+/// Updates' group (U5): the switch, and the running version with Check Now. The answer shows under
+/// the version; a window only opens when there's an update.
+private struct UpdatesSection: View {
+    let updates: Updates
+
+    var body: some View {
+        Section {
+            Toggle("Check for updates automatically", isOn: Binding(
+                get: { updates.checksAutomatically },
+                set: { updates.setChecksAutomatically($0) }
+            ))
+            LabeledContent {
+                Button("Check Now") { updates.checkNow() }
+                    .disabled(updates.status == .checking)
+            } label: {
+                Text("Version \(updates.currentVersion)")
+                Text(UpdateText.settings(updates.status))
+            }
+        }
+        .disabled(!updates.isAvailable)
     }
 }
 

@@ -2,7 +2,7 @@
 
 Sleight is a native macOS menu bar utility for people who use a mouse and a trackpad on the same Mac, and who play games through CrossOver. FOSS under GPL-3.0, part of the Grimm Workshop.
 
-Status: **Phase 3 closed (16 Dec 2026): smooth scrolling with presets and sliders, fast spins on macOS's curve, a soft start; Grimm's daily-use pass (docs/testing.md, 3d). Phase 4 (polish and release): 4a Settings and Profiles polish, 4b About and icons and 4c release build and docs closed; 4d: v0.1.0 released on 21 Dec 2026, repo still private until Grimm makes it public.** Phase 2 closed (15 Dec 2026): 2a–2c, 2d (Profiles window, pulled forward from Phase 4) and 2e (Game Mode launcher; Game Mode is launcher-only, forcing removed) all passed their checklists (docs/testing.md). Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
+Status: **Phase 3 closed (16 Dec 2026): smooth scrolling with presets and sliders, fast spins on macOS's curve, a soft start; Grimm's daily-use pass (docs/testing.md, 3d). Phase 4 (polish and release): 4a Settings and Profiles polish, 4b About and icons and 4c release build and docs closed; 4d: v0.1.0 released on 21 Dec 2026; 4e: automatic updates, released in v0.2.0 on 21 Dec 2026. The repo is still private until Grimm makes it public.** Phase 2 closed (15 Dec 2026): 2a–2c, 2d (Profiles window, pulled forward from Phase 4) and 2e (Game Mode launcher; Game Mode is launcher-only, forcing removed) all passed their checklists (docs/testing.md). Phases 0 and 1 closed; see docs/decisions.md. Manual checklist: docs/testing.md.
 
 ---
 
@@ -56,7 +56,7 @@ Ideas set aside for later (not planned): docs/future-features.md.
 - **Why not Tauri** (Grimm's default stack): every feature lives in macOS-only low-level APIs (event taps, IOKit HID, NSWorkspace). Tauri would be a web view wrapped around Swift code you'd write anyway.
 - **Minimum macOS:** 14 (Sonoma). Developed on macOS 26 Tahoe, Apple silicon.
 - **Permissions:** Accessibility (for the scroll event tap). No sandbox. Hardened runtime on.
-- **Distribution:** GitHub releases (zip/dmg); Homebrew cask later. Notarization needs a paid Apple Developer account. Until then, document the Gatekeeper first-launch step in the README.
+- **Distribution:** GitHub releases (zip/dmg); Homebrew cask later. Installed copies update themselves through Sparkle, from a signed list of versions attached to each release (4e). Notarization needs a paid Apple Developer account. Until then, document the Gatekeeper first-launch step in the README.
 - **License:** GPL-3.0. A `THIRD_PARTY_NOTICES.md` file holds credits and the MIT notice for any LinearMouse-derived code.
 
 ---
@@ -67,6 +67,7 @@ Ideas set aside for later (not planned): docs/future-features.md.
 App/
   AppDelegate / MenuBar       status item, menu, quick toggles
   Settings (SwiftUI)          profiles editor, scroll tuning, permissions status
+  Updates                     Sparkle: daily check, the menu line and dot, Check Now
 Core/
   ScrollTap                   CGEventTap on scroll events; routes to Reverser/Smoother
   DeviceClassifier            wheel vs continuous (trackpad / Magic Mouse) per event
@@ -195,7 +196,7 @@ Built in four steps (decided 15 Dec 2026, docs/decisions.md 3A–3F): **3a** spi
 Done when: it feels at least as good as Mos/LinearMouse in daily use, with no stuck momentum or double scrolling.
 
 ### Phase 4 — Polish and release
-Built in four steps (decided 16 Dec 2026, docs/decisions.md): **4a** Settings and Profiles polish (render every window and the menu, Grimm picks what changes); **4b** About page and icons (app icon added to scope); **4c** Release build, README, `THIRD_PARTY_NOTICES.md`; **4d** version and GitHub release (making the repo public is Grimm's call).
+Built in four steps (decided 16 Dec 2026, docs/decisions.md): **4a** Settings and Profiles polish (render every window and the menu, Grimm picks what changes); **4b** About page and icons (app icon added to scope); **4c** Release build, README, `THIRD_PARTY_NOTICES.md`; **4d** version and GitHub release (making the repo public is Grimm's call); **4e** automatic updates through Sparkle, before going public (added 21 Dec 2026, docs/decisions.md U1–U5).
 
 - Settings UI built properly (scroll tuning; polish of the Profiles window built in 2d).
 - Quiet Grimm flavour: about page with the eye sigil, in the default Grimm edition (black/white/red house theme; use the grimm-design skill).
