@@ -25,7 +25,7 @@ By Grimm.
 
 ## Tell me how it runs
 
-I've only properly tested Game Mode in one game, Path of Exile 2, on one Mac. The fps stayed the same. Other games and other Macs may be different, and I don't have the time to test many. If you try one, [tell me](../../issues) the game, your Mac and what changed, even if nothing did.
+I've only properly tested Game Mode in one game, Path of Exile 2, on one Mac. The fps stayed the same. Perhaps in other games the difference will be visible, but I don't have the time to test many. If you try one, [tell me](../../issues) the game, your Mac and what changed, even if nothing did.
 
 ## Requirements
 
