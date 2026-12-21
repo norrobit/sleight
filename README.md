@@ -23,6 +23,10 @@ By Grimm.
   <img alt="Sleight's Profiles window with a Counter-Strike 2 profile: acceleration off and enforced, reversing and smoothing off, Game Mode on, its launcher ready and working." src="docs/images/profiles-light.png" width="760">
 </picture>
 
+## Tell me how it runs
+
+I've only properly tested Game Mode in one game, Path of Exile 2, on one Mac. The fps stayed the same. Other games and other Macs may be different, and I don't have the time to test many. If you try one, [tell me](../../issues) the game, your Mac and what changed, even if nothing did.
+
 ## Requirements
 
 - A Mac with Apple silicon.
