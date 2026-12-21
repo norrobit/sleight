@@ -709,7 +709,7 @@ Copies of the app with their own bundle ID, config and a test key, updating from
 ### To do with real releases (Grimm)
 0.1.0 has no updater, so the first real update is the one after 0.2.0.
 - [x] 0.2.0 installed from its dmg: Check Now works against the public repo (Grimm, 2026-12-21).
-- [ ] 0.2.1 found by an installed 0.2.0, whose feed address is the previous one (GitHub redirects it).
+- [x] 0.2.1 found and installed by an installed 0.2.0, whose feed address is the previous one (GitHub redirects it) (Grimm, 2026-12-21).
 - [ ] The first update after 0.2.0, through Sleight: no first-launch warning from macOS, and the Accessibility permission carries over.
 - [ ] With a profile holding acceleration off, click Install and Relaunch: your own setting is back, then the profile applies again.
 - [ ] Settings with smooth scrolling on is 703 points tall now (it was 604). On a small or enlarged screen, everything can still be reached.
