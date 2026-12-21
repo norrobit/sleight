@@ -16,7 +16,7 @@ The first release.
 
 ### Known limits
 
-- Tested on macOS 26 and later only. It's built to run on macOS 14 and 15 too, but that hasn't been tried.
+- Tested on macOS 27 only. It's built to run on macOS 14 and later, but older versions haven't been tried.
 - Apple silicon only.
 - Not notarized, so macOS asks you to confirm the first launch. The [README](README.md#install) has the steps.
 - Game Mode has only been properly tested in one game, Path of Exile 2, where the fps stayed the same. Perhaps in other games the difference will be visible.
